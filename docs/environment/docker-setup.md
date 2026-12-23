@@ -553,10 +553,11 @@ sudo journalctl -u containerd --no-pager -n 100
 
 Screenshot captured during functional testing:
 
-`docs/screenshots/01-environment-setup/07-docker-installation-verification.webp`
+[Docker installation and functional testing](../screenshots/01-environment-setup/07-docker-installation-verification.png)
 
-The screenshot is retained locally pending its addition
-to the project repository.
+The screenshot has been reviewed and published to the
+project repository. Its local copy was verified against
+the remote-tracking commit.
 
 It demonstrates:
 
