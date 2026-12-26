@@ -18,6 +18,10 @@ import {
   createProjectsRouter
 } from './routes/projects.routes.js';
 
+import {
+  createTasksRouter
+} from './routes/tasks.routes.js';
+
 export function createApp({
   config,
   logger,
@@ -46,7 +50,9 @@ export function createApp({
     pool
   }));
 
-  // Task API routes will be registered here.
+  app.use('/api/tasks', createTasksRouter({
+    pool
+  }));
 
   app.use(notFoundHandler);
 
