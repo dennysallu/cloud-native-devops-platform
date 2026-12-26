@@ -1,118 +1,251 @@
 # Cloud-Native DevOps Platform
 
-A hands-on cloud-native DevSecOps and GitOps platform project
-focused on building a secure, automated, observable, and reliable
-application delivery lifecycle.
+A hands-on cloud-native DevSecOps and GitOps platform
+engineering project focused on building a secure,
+automated, observable and reliable application
+delivery lifecycle.
 
 ## Project Status
 
 **Status:** In Progress
 
-The platform is being implemented incrementally, starting with
-the development environment and progressing toward automated
+**Latest Milestone:** Phase 2 - Application Preparation and Containerization
+
+**Next Phase:** Phase 3 - Continuous Integration
+
+The platform is being implemented incrementally,
+starting with a reproducible local development
+environment and progressing toward automated
 application delivery on Kubernetes and AWS.
-
-**Latest Milestone:** Phase 1 - Initial Environment Setup
-
-**Next Phase:** Application Preparation and Containerization
-
-### Implemented and Verified
-
-- Linux development environment provisioning and system updates.
-- Essential Linux development and troubleshooting utilities.
-- Git configuration and GitHub repository initialization.
-- Repository-scoped SSH authentication.
-- Docker Engine, Docker Compose and Docker Buildx installation.
-- Container execution and network connectivity validation.
-- Environment baseline documentation and verification evidence.
-
-The remaining platform capabilities are planned for subsequent
-implementation phases.
 
 ## Project Overview
 
-This project demonstrates the design and implementation of a
-cloud-native application delivery platform using modern DevOps,
-DevSecOps, and GitOps practices.
+This project demonstrates the design and implementation
+of a cloud-native application delivery platform using
+modern DevOps, DevSecOps and GitOps practices.
 
-The platform will use WorldPulse, a full-stack web application,
-as the reference workload to demonstrate the application
-lifecycle from source code to deployment and operations.
+TaskFlow 2.0, a full-stack task and project management
+application, serves as the reference workload.
 
-## Project Objectives
+The primary focus is the application delivery lifecycle,
+including infrastructure automation, containerization,
+continuous integration, security, orchestration,
+observability and reliability.
 
-- Containerize and deploy a full-stack application.
-- Automate infrastructure provisioning using Infrastructure as Code.
-- Implement continuous integration and automated testing.
-- Integrate security scanning into the delivery pipeline.
-- Deploy and manage applications on Kubernetes using Helm.
-- Implement declarative application delivery using GitOps.
-- Establish monitoring, logging, and distributed tracing.
-- Demonstrate scalability, reliability, and automated recovery.
-- Apply cloud security and cost optimization best practices.
-- Maintain reproducible technical documentation and runbooks.
+## Implemented and Verified
 
-## Planned Technology Stack
+### Development Environment
 
-| Category | Technologies |
-| --- | --- |
-| Application | React, Node.js, Express, PostgreSQL |
-| Version Control | Git, GitHub |
-| Containerization | Docker, Docker Compose |
-| Container Registry | GitHub Container Registry, Amazon ECR |
-| Infrastructure as Code | Terraform |
-| Container Orchestration | Kubernetes, K3s, Amazon EKS |
-| Application Packaging | Helm |
-| CI/CD | GitHub Actions |
-| GitOps | Argo CD |
-| Progressive Delivery | Argo Rollouts |
-| Security | Trivy, Gitleaks, Cosign, Kyverno |
-| Monitoring | Prometheus, Grafana |
-| Logging | Loki |
-| Distributed Tracing | OpenTelemetry, Tempo |
-| Performance Testing | k6 |
-| Automation | Bash, Python |
-| Cloud Platform | AWS |
+- Linux development environment provisioning.
+- Operating system updates and essential utilities.
+- Git and GitHub repository configuration.
+- Repository-scoped SSH authentication.
+- Docker Engine, Docker Compose and Docker Buildx.
+- Environment baseline and verification documentation.
+
+### Application and Containerization
+
+- React frontend integrated with a Node.js REST API.
+- PostgreSQL-backed task and project management.
+- Server-side search, filtering, sorting and pagination.
+- Database role bootstrap, schema migrations and seeding.
+- Least-privilege database access.
+- Input validation and parameterized SQL queries.
+- Structured application logging.
+- Health, readiness and version endpoints.
+- Prometheus-compatible application metrics.
+- Automated frontend regression testing.
+- Multi-stage Docker image builds.
+- Non-root backend container execution.
+- Nginx same-origin API reverse proxying.
+- Docker Compose service orchestration.
+- Isolated database networking and persistent storage.
+- Full-stack functional and persistence validation.
+- Controlled database failure and recovery testing.
+- Technical documentation and operational runbooks.
+
+## Application Preview
+
+![TaskFlow 2.0 dashboard](docs/screenshots/02-application-containerization/13-taskflow-full-stack-dashboard.png)
+
+TaskFlow 2.0 running through Docker Compose with
+a React frontend, Node.js REST API and PostgreSQL
+database.
+
+[View all Phase 2 verification screenshots](docs/screenshots/02-application-containerization/)
+
+## Current Application Architecture
+
+~~~mermaid
+flowchart LR
+    U["Browser"]
+    F["Nginx + React"]
+    B["Node.js + Express"]
+    D["PostgreSQL"]
+    V[("Persistent Volume")]
+
+    U -->|"HTTP / SSH Tunnel"| F
+    F -->|"REST API"| B
+    B -->|"SQL"| D
+    D --- V
+~~~
+
+The application currently runs in Docker Compose
+with separate frontend and internal database networks.
+
+Only the frontend is published on the host,
+using the loopback address 127.0.0.1:8080.
+
+The backend and database are not directly exposed
+through published host ports.
+
+See the [Application Architecture](docs/architecture/taskflow-architecture.md)
+for the detailed architecture and initialization workflow.
+
+## Technology Stack
+
+| Category | Technologies | Status |
+| --- | --- | --- |
+| Frontend | React, Vite, Nginx | Implemented |
+| Backend | Node.js, Express, Zod, Pino | Implemented |
+| Database | PostgreSQL | Implemented |
+| Version Control | Git, GitHub | Implemented |
+| Containerization | Docker, Docker Compose | Implemented |
+| Application Testing | Vitest, React Testing Library | Implemented |
+| Application Metrics | Prometheus-compatible metrics | Implemented |
+| Container Registry | GitHub Container Registry, Amazon ECR | Planned |
+| Infrastructure as Code | Terraform | Planned |
+| Container Orchestration | Kubernetes, K3s, Amazon EKS | Planned |
+| Application Packaging | Helm | Planned |
+| CI/CD | GitHub Actions | Planned |
+| GitOps | Argo CD | Planned |
+| Progressive Delivery | Argo Rollouts | Planned |
+| Security | Trivy, Gitleaks, Cosign, Kyverno | Planned |
+| Monitoring | Prometheus, Grafana | Planned |
+| Logging | Loki | Planned |
+| Distributed Tracing | OpenTelemetry, Tempo | Planned |
+| Performance Testing | k6 | Planned |
+| Automation | Bash, Python | Incremental |
+| Cloud Platform | AWS | Planned |
 
 The technology stack may evolve based on implementation
-requirements, resource availability, and architectural decisions.
+requirements, resource availability and architectural
+decisions.
 
-## Planned Architecture
+## Application Validation
 
-The platform will follow a layered application delivery model:
+| Verification | Result |
+| --- | --- |
+| Database initialization | Passed |
+| REST API functionality | Passed |
+| Frontend automated regression tests | Passed |
+| Production frontend build | Passed |
+| Application health and readiness | Passed |
+| Prometheus-compatible metrics | Passed |
+| Docker Compose deployment | Passed |
+| Full-stack browser functionality | Passed |
+| Container recreation and data persistence | Passed |
+| Database outage detection | Passed |
+| Application reconnection after database restoration | Passed |
 
-1. Source code management using Git and GitHub.
-2. Continuous integration, testing, and security scanning.
-3. Container image build and registry publication.
-4. Infrastructure provisioning using Terraform.
-5. Kubernetes application deployment using Helm and GitOps.
-6. Monitoring, logging, tracing, and operational validation.
+Database recovery testing demonstrated automatic
+backend reconnection following manual database
+restoration without restarting the backend container.
 
-Detailed architecture diagrams and design decisions will be
-maintained in the documentation directory.
+This does not represent automated database failover
+or production high availability.
+
+## Quick Start
+
+Prerequisites:
+
+- Docker Engine and Docker Compose.
+- Git, curl, jq and OpenSSL.
+- A configured local environment file.
+
+Clone the repository:
+
+~~~bash
+git clone https://github.com/dennysallu/cloud-native-devops-platform.git
+
+cd cloud-native-devops-platform
+~~~
+
+Create the local environment configuration:
+
+~~~bash
+if [ ! -e app/.env ]; then
+  (
+    umask 077
+    cp app/.env.example app/.env
+  )
+fi
+
+chmod 600 app/.env
+~~~
+
+Generate two independent database passwords:
+
+~~~bash
+openssl rand -hex 32
+openssl rand -hex 32
+~~~
+
+Edit app/.env locally and configure POSTGRES_PASSWORD
+and DB_PASSWORD using different generated values.
+
+Do not overwrite credentials for an existing database
+without a coordinated credential rotation procedure.
+
+Validate, build and start the application:
+
+~~~bash
+docker compose --env-file app/.env \
+  -f app/compose.yaml config --quiet
+
+docker compose --env-file app/.env \
+  -f app/compose.yaml build
+
+docker compose --env-file app/.env \
+  -f app/compose.yaml up -d --wait --wait-timeout 180
+~~~
+
+Access the application at http://127.0.0.1:8080
+on the Docker host.
+
+For remote development environments, use SSH local
+port forwarding.
+
+See the [Docker Compose Runbook](docs/runbooks/docker-compose.md)
+for complete configuration, deployment, verification,
+troubleshooting and cleanup procedures.
 
 ## Repository Structure
 
 | Directory | Purpose |
 | --- | --- |
 | .github/workflows/ | CI/CD workflow definitions |
-| app/ | Application source code |
+| app/frontend/ | React frontend and Nginx configuration |
+| app/backend/ | Node.js backend and REST APIs |
+| app/database/ | Database bootstrap, migrations and seeds |
+| app/compose.yaml | Local application orchestration |
 | infrastructure/ | Infrastructure as Code |
 | kubernetes/ | Kubernetes resource manifests |
 | helm/ | Helm charts |
 | gitops/ | GitOps deployment configurations |
-| observability/ | Monitoring, logging, and tracing |
+| observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
-| tests/ | Automated tests |
-| docs/ | Architecture, runbooks, and implementation evidence |
-| docs/environment/ | Environment setup guides and configuration baseline |
-| docs/screenshots/ | Implementation and verification screenshots |
+| tests/ | Platform-level automated tests |
+| docs/ | Technical documentation and evidence |
+
+Platform directories are populated incrementally
+during their respective implementation phases.
 
 ## Implementation Roadmap
 
 - [x] Phase 1: Initial environment setup
-- [ ] Phase 2: Application preparation and containerization
+- [x] Phase 2: Application preparation and containerization
 - [ ] Phase 3: Continuous integration
 - [ ] Phase 4: Container security and supply chain security
 - [ ] Phase 5: Kubernetes deployment
@@ -126,8 +259,9 @@ maintained in the documentation directory.
 
 ## Development Environment
 
-Initial implementation and testing are performed in a Linux-based
-lab environment before progressing to cloud infrastructure.
+Initial implementation and testing are performed in
+a Linux-based lab environment before progressing
+to cloud infrastructure.
 
 | Component | Configuration |
 | --- | --- |
@@ -142,24 +276,39 @@ lab environment before progressing to cloud infrastructure.
 | Docker Engine | 29.10.2 |
 | Docker Compose | 5.8.1 |
 | Docker Buildx | 0.39.1 |
-| Version Control | Git and GitHub |
 | Repository Authentication | Repository-scoped SSH deploy key |
 
-These values represent the verified Phase 1 environment
-baseline. Configuration and software versions may change
-as the project progresses.
+These values represent the verified Phase 1 baseline.
+Configuration and software versions may change as
+the project progresses.
 
 See the [Environment Baseline](docs/environment/environment-baseline.md)
 for detailed configuration and validation results.
 
-## Security Principles
+## Security and Current Limitations
 
-- Least-privilege access.
-- No hardcoded credentials or secrets.
-- Infrastructure and configuration version control.
-- Automated security validation.
-- Secure container image management.
-- Reproducible and auditable deployments.
+Implemented security controls include:
+
+- Environment credentials excluded from Git.
+- Restricted application database permissions.
+- Parameterized database queries.
+- Request validation and sanitized error responses.
+- Non-root backend container execution.
+- Production-only backend dependencies.
+- Internal database networking.
+- Loopback-only frontend access.
+
+The current application is intended for controlled
+lab use and is not a publicly accessible production
+service.
+
+Application authentication, public HTTPS, database TLS,
+automated backups, high availability and production
+secret management are not yet implemented.
+
+Dedicated container security scanning, supply chain
+verification and Kubernetes security controls are
+planned for subsequent phases.
 
 ## Documentation
 
@@ -167,24 +316,22 @@ for detailed configuration and validation results.
 
 | Document | Description |
 | --- | --- |
-| [Linux Development Environment Setup](docs/environment/linux-setup.md) | Environment provisioning, operating system updates, kernel verification and essential utilities |
-| [Git and GitHub Environment Setup](docs/environment/git-github-setup.md) | Git configuration, SSH authentication, repository initialization and version control workflow |
-| [Docker Installation and Configuration](docs/environment/docker-setup.md) | Docker installation, service configuration, functional testing and cleanup |
-| [Environment Baseline](docs/environment/environment-baseline.md) | Consolidated infrastructure, software, security and operational baseline |
-| [Verification Screenshots](docs/screenshots/01-environment-setup/) | Seven screenshots documenting environment setup and validation |
+| [Linux Development Environment](docs/environment/linux-setup.md) | Linux provisioning and system configuration |
+| [Git and GitHub Setup](docs/environment/git-github-setup.md) | Version control and repository authentication |
+| [Docker Installation](docs/environment/docker-setup.md) | Docker installation and functional verification |
+| [Environment Baseline](docs/environment/environment-baseline.md) | Consolidated development environment baseline |
+| [Verification Screenshots](docs/screenshots/01-environment-setup/) | Environment setup evidence |
 
-### Planned Documentation
+### Phase 2 - Application and Containerization
 
-As implementation progresses, additional documentation will include:
-
-- Architecture diagrams
-- Architecture Decision Records (ADRs)
-- Implementation guides
-- Operational runbooks
-- Troubleshooting procedures
-- Security considerations
-- Cost management and cleanup procedures
-- Implementation and verification screenshots
+| Document | Description |
+| --- | --- |
+| [Application Architecture](docs/architecture/taskflow-architecture.md) | Components, request flow, networking and storage |
+| [Architecture Decision Record](docs/decisions/001-reference-workload.md) | Reference workload selection and rationale |
+| [Implementation and Validation](docs/application/taskflow-implementation.md) | Implementation history, testing and troubleshooting |
+| [Docker Compose Runbook](docs/runbooks/docker-compose.md) | Deployment, operations, recovery and cleanup |
+| [Frontend Documentation](app/frontend/README.md) | Frontend development and integration |
+| [Verification Screenshots](docs/screenshots/02-application-containerization/) | Application, deployment and recovery evidence |
 
 ## Author
 
