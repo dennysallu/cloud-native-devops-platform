@@ -1,0 +1,149 @@
+name: taskflow
+
+services:
+  taskflow-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-taskflow}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Database administrator password required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - database
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  db-bootstrap:
+    image: postgres:17-alpine
+    restart: "no"
+    entrypoint: ["/bin/bash", "/bootstrap/bootstrap.sh"]
+    environment:
+      DB_HOST: taskflow-db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-taskflow}
+      DB_USER: ${DB_USER:-taskflow}
+      DB_SSL: "false"
+      BOOTSTRAP_DB_USER: ${POSTGRES_USER:-postgres}
+      BOOTSTRAP_DB_PASSWORD: ${POSTGRES_PASSWORD:?Database administrator password required}
+      TASKFLOW_APP_PASSWORD: ${DB_PASSWORD:?Application database password required}
+    volumes:
+      - ./database/bootstrap:/bootstrap:ro
+    networks:
+      - database
+    depends_on:
+      taskflow-db:
+        condition: service_healthy
+
+  db-migrate:
+    image: taskflow-backend:2.0.0
+    restart: "no"
+    command: ["node", "src/database/migrate.js"]
+    environment:
+      DB_HOST: taskflow-db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-taskflow}
+      DB_SSL: "false"
+      MIGRATION_DB_USER: ${POSTGRES_USER:-postgres}
+      MIGRATION_DB_PASSWORD: ${POSTGRES_PASSWORD:?Database administrator password required}
+      MIGRATIONS_DIR: /migrations
+    volumes:
+      - ./database/migrations:/migrations:ro
+    networks:
+      - database
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+
+  db-seed:
+    image: taskflow-backend:2.0.0
+    restart: "no"
+    command: ["node", "src/database/seed.js"]
+    environment:
+      DB_HOST: taskflow-db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-taskflow}
+      DB_SSL: "false"
+      SEED_DB_USER: ${POSTGRES_USER:-postgres}
+      SEED_DB_PASSWORD: ${POSTGRES_PASSWORD:?Database administrator password required}
+      SEEDS_DIR: /seeds
+    volumes:
+      - ./database/seeds:/seeds:ro
+    networks:
+      - database
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
+
+  taskflow-backend:
+    image: taskflow-backend:2.0.0
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      APP_VERSION: ${APP_VERSION:-2.0.0}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SHUTDOWN_TIMEOUT_MS: "10000"
+      DB_HOST: taskflow-db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-taskflow}
+      DB_USER: ${DB_USER:-taskflow}
+      DB_PASSWORD: ${DB_PASSWORD:?Application database password required}
+      DB_SSL: "false"
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+    networks:
+      - frontend
+      - database
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/readyz',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      taskflow-db:
+        condition: service_healthy
+      db-seed:
+        condition: service_completed_successfully
+
+  taskflow-frontend:
+    image: taskflow-frontend:2.0.0
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
+    networks:
+      - frontend
+    depends_on:
+      taskflow-backend:
+        condition: service_healthy
+
+networks:
+  frontend:
+    driver: bridge
+  database:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres-data:
+    driver: local

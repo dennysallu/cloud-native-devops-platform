@@ -26,7 +26,7 @@ const STAT_CARDS = [
     key: 'inProgress',
     label: 'In Progress',
     icon: Clock3,
-    variant: 'progress'
+    variant: 'in-progress'
   },
   {
     key: 'completed',

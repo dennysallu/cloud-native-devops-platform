@@ -1,5 +1,12 @@
 node_modules
 dist
+coverage
 .git
+.gitignore
+.env
+.env.*
+*.log
 .DS_Store
-npm-debug.log
+tests
+vitest.config.js
+README.md
