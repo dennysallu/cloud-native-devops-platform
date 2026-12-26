@@ -14,6 +14,10 @@ import {
   createOperationalRouter
 } from './routes/operational.routes.js';
 
+import {
+  createProjectsRouter
+} from './routes/projects.routes.js';
+
 export function createApp({
   config,
   logger,
@@ -38,7 +42,11 @@ export function createApp({
     isShuttingDown
   }));
 
-  // Task and project API routes will be registered here.
+  app.use('/api/projects', createProjectsRouter({
+    pool
+  }));
+
+  // Task API routes will be registered here.
 
   app.use(notFoundHandler);
 
