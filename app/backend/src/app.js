@@ -6,9 +6,21 @@ import {
 } from './middleware/request-logger.js';
 
 import {
+  createHttpMetricsMiddleware
+} from './middleware/http-metrics.js';
+
+import {
   notFoundHandler,
   errorHandler
 } from './middleware/error-handler.js';
+
+import {
+  createMetrics
+} from './observability/metrics.js';
+
+import {
+  createMetricsRouter
+} from './routes/metrics.routes.js';
 
 import {
   createOperationalRouter
@@ -26,7 +38,8 @@ export function createApp({
   config,
   logger,
   pool,
-  isShuttingDown = () => false
+  isShuttingDown = () => false,
+  metrics = createMetrics()
 }) {
   const app = express();
 
@@ -34,10 +47,16 @@ export function createApp({
 
   app.use(createRequestLogger(logger));
 
+  app.use(createHttpMetricsMiddleware(metrics));
+
   app.use(helmet());
 
   app.use(express.json({
     limit: '100kb'
+  }));
+
+  app.use(createMetricsRouter({
+    registry: metrics.registry
   }));
 
   app.use(createOperationalRouter({
