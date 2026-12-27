@@ -4,18 +4,10 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'app/**'
-      - 'scripts/ci/**'
-      - '.github/workflows/ci.yaml'
 
   pull_request:
     branches:
       - main
-    paths:
-      - 'app/**'
-      - 'scripts/ci/**'
-      - '.github/workflows/ci.yaml'
 
   workflow_dispatch:
 
@@ -27,8 +19,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository with full Git history
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install checksum-verified Gitleaks
+        run: |
+          ./scripts/ci/install-gitleaks.sh "$RUNNER_TEMP/gitleaks/bin"
+          echo "$RUNNER_TEMP/gitleaks/bin" >> "$GITHUB_PATH"
+
+      - name: Verify secret scanning environment
+        run: |
+          gitleaks version
+          test "$(gitleaks version)" = "8.30.1"
+          test -f .gitleaks.toml
+          test "$(git rev-parse --is-shallow-repository)" = "false"
+          echo "PASS: Secret scanning environment verified"
+
+      - name: Scan Git history for secrets
+        run: |
+          gitleaks git \
+            --config .gitleaks.toml \
+            --log-opts="--all" \
+            --redact=100 \
+            --exit-code 10 \
+            --no-banner \
+            .
+
+      - name: Scan current source for secrets
+        run: |
+          SCAN_DIR="$(mktemp -d "$RUNNER_TEMP/gitleaks-source.XXXXXX")"
+          trap 'rm -rf -- "$SCAN_DIR"' EXIT
+
+          git archive HEAD | tar -xf - -C "$SCAN_DIR"
+
+          gitleaks dir \
+            --config "$GITHUB_WORKSPACE/.gitleaks.toml" \
+            --redact=100 \
+            --exit-code 10 \
+            --no-banner \
+            "$SCAN_DIR"
+
+      - name: Confirm secret scanning success
+        run: echo "PASS - Git history and current source secret scans completed"
+
   frontend:
     name: Frontend CI
+    needs: secret-scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
@@ -60,6 +109,7 @@ jobs:
 
   backend:
     name: Backend CI
+    needs: secret-scan
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
