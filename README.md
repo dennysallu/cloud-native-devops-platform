@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 3 - Continuous Integration
+**Latest Milestone:** Phase 4 - Container Security and Supply Chain Security
 
-**Next Phase:** Phase 4 - Container Security and Supply Chain Security
+**Next Phase:** Phase 5 - Kubernetes Deployment
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -76,9 +76,28 @@ observability and reliability.
 - Automated Docker image builds using a build matrix.
 - Commit-SHA-based image tagging and OCI metadata labels.
 - Test-based dependency gating for Docker image builds.
-- Workflow concurrency control and path-based triggers.
+- Workflow concurrency control and branch-based execution triggers.
 - Controlled CI failure detection and recovery validation.
 - CI architecture documentation and operational runbook.
+
+### Container Security and Supply Chain Security
+
+- Automated Git history and source secret scanning using Gitleaks.
+- Frontend and backend npm dependency vulnerability auditing.
+- Trivy scanning of frontend, backend and PostgreSQL images.
+- Fail-closed Critical and High vulnerability security gates.
+- Remediation of 164 detected baseline vulnerability findings.
+- Hardened non-root container runtime configuration.
+- Read-only root filesystems and restricted Linux capabilities.
+- PostgreSQL SCRAM-SHA-256 authentication.
+- Automated container security policy testing.
+- Security-approved container image publication to GHCR.
+- Commit-SHA tags, image identity checks and digest verification.
+- Automated CycloneDX SBOM generation and validation.
+- OCI registry SBOM attachment using ORAS.
+- Cosign keyless image signing using GitHub Actions OIDC.
+- Independent public image and signature verification.
+- Controlled security rejection and recovery experiments.
 
 ## Application Preview
 
@@ -120,51 +139,65 @@ for the detailed architecture and initialization workflow.
 
 ## Continuous Integration Pipeline
 
-```mermaid
+~~~mermaid
 flowchart TD
-    A["GitHub Repository"] --> B["GitHub Actions"]
+    A["GitHub Repository"] --> B["Gitleaks Secret Scanning"]
 
-    B --> C["Frontend CI"]
-    B --> D["Backend CI"]
+    B --> C["Frontend Audit, Tests and Build"]
+    B --> D["Backend Audit and Integration Tests"]
 
-    C --> C1["765 Frontend Tests"]
-    C1 --> C2["Production Build"]
+    C --> E["Docker Build Matrix"]
+    D --> E
 
-    D --> D1["Isolated PostgreSQL"]
-    D1 --> D2["34 Backend Tests"]
+    E --> F["Frontend Image"]
+    E --> G["Backend Image"]
+    E --> H["PostgreSQL Image"]
 
-    C2 --> E{"Both CI Jobs Successful?"}
-    D2 --> E
+    F --> I["Trivy Vulnerability Scanning"]
+    G --> I
+    H --> I
 
-    E -->|Yes| F["Docker Build Matrix"]
-    E -->|No| G["Docker Builds Skipped"]
+    I --> J{"Security Policy Passed?"}
 
-    F --> H["Frontend Image"]
-    F --> I["Backend Image"]
+    J -->|No| K["Reject Image"]
+    J -->|Yes| L["Generate and Validate CycloneDX SBOM"]
 
-    H --> J["Image Metadata Verification"]
-    I --> K["Image Metadata Verification"]
-```
+    L --> M{"Push to Main and All Images Approved?"}
 
-The pipeline executes frontend and backend validation
-independently on GitHub-hosted runners.
+    M -->|Yes| N["Publish Approved Images to GHCR"]
+    M -->|No| O["Validation Only or Publishing Skipped"]
 
-Both validation jobs must succeed before the frontend
-and backend Docker image builds can begin.
+    N --> P["Attach SBOMs Using ORAS"]
+    P --> Q["Cosign Keyless Signing"]
+    Q --> R["Verify Published Image Signatures"]
+~~~
 
-The verified Phase 3 baseline contains 765 frontend
-tests and 34 reported backend tests, including nested
-PostgreSQL integration subtests.
+Gitleaks executes before application validation begins.
+Both application CI jobs must succeed before the
+three-component container build matrix executes.
 
-Images are tagged using the workflow source SHA and
-inspected within the runner environment.
+Critical and High container vulnerabilities prevent
+the affected image from passing its security gate.
 
-Container registry publishing and automated deployment
-are not yet implemented.
+Only a successful main-branch push can publish the
+previously scanned and approved images.
+
+Pull requests and manually dispatched workflows
+perform validation without publishing images.
+
+Container images are verified by digest, associated
+with CycloneDX SBOMs and signed using Cosign with
+GitHub Actions OIDC.
+
+Automated workload deployment is not yet implemented.
 
 [View CI workflow executions](https://github.com/dennysallu/cloud-native-devops-platform/actions)
 
+[View the security architecture](docs/architecture/security-architecture.md)
+
 [View Phase 3 verification screenshots](docs/screenshots/03-continuous-integration/)
+
+[View Phase 4 verification screenshots](docs/screenshots/04-container-security/)
 
 ## Technology Stack
 
@@ -177,7 +210,8 @@ are not yet implemented.
 | Containerization | Docker, Docker Compose | Implemented |
 | Application Testing | Vitest, React Testing Library, Node.js test runner, Supertest | Implemented |
 | Application Metrics | Prometheus-compatible metrics | Implemented |
-| Container Registry | GitHub Container Registry, Amazon ECR | Planned |
+| Container Registry | GitHub Container Registry | Implemented |
+| Cloud Container Registry | Amazon ECR | Planned |
 | Infrastructure as Code | Terraform | Planned |
 | Container Orchestration | Kubernetes, K3s, Amazon EKS | Planned |
 | Application Packaging | Helm | Planned |
@@ -185,12 +219,17 @@ are not yet implemented.
 | Continuous Delivery | GitHub Actions, Argo CD | Planned |
 | GitOps | Argo CD | Planned |
 | Progressive Delivery | Argo Rollouts | Planned |
-| Security | Trivy, Gitleaks, Cosign, Kyverno | Planned |
+| Secret Scanning | Gitleaks | Implemented |
+| Dependency Security | npm audit | Implemented |
+| Container Security | Trivy, Python security policy | Implemented |
+| Software Bill of Materials | CycloneDX, Trivy, ORAS | Implemented |
+| Container Image Signing | Cosign, Sigstore, GitHub Actions OIDC | Implemented |
+| Kubernetes Policy Enforcement | Kyverno | Planned |
 | Monitoring | Prometheus, Grafana | Planned |
 | Logging | Loki | Planned |
 | Distributed Tracing | OpenTelemetry, Tempo | Planned |
 | Performance Testing | k6 | Planned |
-| Automation | Bash, Python | Incremental |
+| Automation | Bash, Python | Implemented and expanding |
 | Cloud Platform | AWS | Planned |
 
 The technology stack may evolve based on implementation
@@ -221,6 +260,9 @@ This does not represent automated database failover
 or production high availability.
 
 ## Continuous Integration Validation
+
+The following results represent the verified Phase 3 CI baseline.
+Phase 4 extends this pipeline with additional security controls.
 
 | Verification | Result |
 | --- | --- |
@@ -255,11 +297,75 @@ pull request merge protection.
 See the [CI Implementation and Validation](docs/implementation/continuous-integration.md)
 document for detailed results and implementation history.
 
+## Container Security and Supply Chain Validation
+
+### Vulnerability Remediation
+
+| Container | Baseline Findings | Hardened Findings |
+| --- | ---: | ---: |
+| Frontend | 19 | 0 |
+| Backend | 66 | 0 |
+| PostgreSQL | 79 | 0 |
+| Total | 164 | 0 |
+
+All 164 baseline findings were absent from the
+final detected runtime inventories during the
+December 27, 2026 validation.
+
+These results represent a point-in-time comparison
+using the same local Trivy vulnerability database
+snapshot, not a permanent security guarantee.
+
+![Container vulnerability remediation and acceptance](docs/screenshots/04-container-security/17-final-container-vulnerability-remediation-and-acceptance.png)
+
+### Security Acceptance
+
+| Verification | Result |
+| --- | --- |
+| Secret scanning and controlled rejection | Passed |
+| npm dependency vulnerability auditing | Passed |
+| Hardened runtime and application validation | Passed |
+| Automated security policy tests | 19/19 passed |
+| Actual vulnerability report evaluation | 6/6 passed |
+| Controlled vulnerable image rejection and recovery | Passed |
+| GHCR image publishing and identity verification | 3/3 passed |
+| Independent anonymous image retrieval | 3/3 passed |
+| CycloneDX SBOM generation and validation | 3/3 passed |
+| Registry-attached SBOM retrieval and integrity | 3/3 passed |
+| Cosign keyless signature verification | 3/3 passed |
+| Incorrect workflow identity rejection | Passed |
+| Incorrect OIDC issuer rejection | Passed |
+| Unsigned image rejection | Passed |
+
+![Security-integrated container publishing and signing pipeline](docs/screenshots/04-container-security/35-github-actions-cosign-keyless-signing-pipeline.png)
+
+### Published Container Images
+
+| Component | Public GHCR repository |
+| --- | --- |
+| Frontend | [taskflow-frontend](https://github.com/dennysallu/cloud-native-devops-platform/pkgs/container/taskflow-frontend) |
+| Backend | [taskflow-backend](https://github.com/dennysallu/cloud-native-devops-platform/pkgs/container/taskflow-backend) |
+| PostgreSQL | [taskflow-postgres](https://github.com/dennysallu/cloud-native-devops-platform/pkgs/container/taskflow-postgres) |
+
+Published runtime images target linux/amd64 and use
+full commit-SHA tags with digest-based verification.
+
+The verified CycloneDX inventories contain 73 frontend,
+121 backend and 51 PostgreSQL component entries.
+
+Independent public retrieval and signature verification
+were validated without registry credentials.
+
+See the [Container Security Implementation](docs/implementation/container-security.md)
+for detailed results, release references, controlled
+failure experiments and all 42 verification screenshots.
+
 ## Quick Start
 
 Prerequisites:
 
 - Docker Engine and Docker Compose.
+- A Linux amd64 environment matching the verified build platform.
 - Git, curl, jq and OpenSSL.
 - A configured local environment file.
 
@@ -316,6 +422,17 @@ on the Docker host.
 For remote development environments, use SSH local
 port forwarding.
 
+The current Compose configuration builds custom hardened
+frontend, backend and PostgreSQL images from source.
+
+Do not remove the database volume when recreating an
+existing deployment. Existing database authentication
+configuration requires coordinated migration rather than
+relying only on fresh initialization settings.
+
+See the [Container Security Runbook](docs/runbooks/container-security.md)
+for security validation and independent registry verification.
+
 See the [Docker Compose Runbook](docs/runbooks/docker-compose.md)
 for complete configuration, deployment, verification,
 troubleshooting and cleanup procedures.
@@ -327,7 +444,7 @@ troubleshooting and cleanup procedures.
 | .github/workflows/ | CI/CD workflow definitions |
 | app/frontend/ | React frontend and Nginx configuration |
 | app/backend/ | Node.js backend and REST APIs |
-| app/database/ | Database bootstrap, migrations and seeds |
+| app/database/ | Hardened PostgreSQL image, bootstrap, migrations and seeds |
 | app/compose.yaml | Local application orchestration |
 | infrastructure/ | Infrastructure as Code |
 | kubernetes/ | Kubernetes resource manifests |
@@ -336,7 +453,7 @@ troubleshooting and cleanup procedures.
 | observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
-| scripts/ci/ | Reusable CI and integration testing scripts |
+| scripts/ci/ | CI, security scanning, SBOM, publishing and signing automation |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -348,7 +465,7 @@ during their respective implementation phases.
 - [x] Phase 1: Initial environment setup
 - [x] Phase 2: Application preparation and containerization
 - [x] Phase 3: Continuous integration
-- [ ] Phase 4: Container security and supply chain security
+- [x] Phase 4: Container security and supply chain security
 - [ ] Phase 5: Kubernetes deployment
 - [ ] Phase 6: Helm application packaging
 - [ ] Phase 7: GitOps continuous delivery
@@ -388,41 +505,49 @@ for detailed configuration and validation results.
 
 ## Security and Current Limitations
 
-Implemented security controls include:
+The current implementation includes:
 
+- Git history and source secret scanning.
 - Environment credentials excluded from Git.
-- Restricted application database permissions.
-- Parameterized database queries.
-- Request validation and sanitized error responses.
-- Non-root backend container execution.
-- Production-only backend dependencies.
-- Internal database networking.
-- Loopback-only frontend access.
-- Read-only GitHub Actions repository permissions.
-- Disabled checkout credential persistence.
-- Temporary integration test database credentials.
-- Isolated CI database networking.
-- Test-based Docker image build dependency gating.
+- Dependency and container vulnerability scanning.
+- Fail-closed Critical and High vulnerability security gates.
+- Restricted application database permissions and SCRAM authentication.
+- Non-root application runtime execution.
+- Read-only root filesystems and capability restrictions.
+- Isolated database networking and loopback-only frontend access.
+- Least-privilege workflow permissions.
+- Checksum-verified security tool installation.
+- Image identity verification and GHCR publishing.
+- CycloneDX SBOM generation and OCI artifact attachment.
+- Keyless Cosign signing and trusted workflow identity verification.
 
-The current application is intended for controlled
-lab use and is not a publicly accessible production
-service.
+The platform remains a controlled lab implementation.
+
+The recorded zero-vulnerability result is specific
+to the scanned images and vulnerability database
+snapshot. New vulnerabilities may be reported later.
+
+Some action and base image references remain mutable.
+Comprehensive immutable reference pinning, scheduled
+registry rescanning and release attestations are
+not yet implemented.
+
+Registry publication, SBOM attachment and signing are
+sequential operations. A failed subsequent step may
+leave a partially published release.
+
+The project does not yet enforce image signatures at
+deployment or Kubernetes admission time.
 
 Application authentication, public HTTPS, database TLS,
-automated backups, high availability and production
-secret management are not yet implemented.
+production secret management, automated backups and
+high availability remain future work.
 
-Dedicated container security scanning, software bill
-of materials generation, image signing, registry
-publishing and Kubernetes security controls are
-planned for subsequent phases.
+Required pull request status checks and branch
+protection are not yet configured.
 
-CI-built images are currently inspected on temporary
-GitHub-hosted runners and are not retained for deployment.
-
-Required pull request status checks, immutable action
-and base image references, and runtime smoke testing
-of CI-built images are not yet implemented.
+See the [Security Architecture](docs/architecture/security-architecture.md)
+for the implemented controls and trust boundaries.
 
 ## Documentation
 
@@ -457,6 +582,22 @@ of CI-built images are not yet implemented.
 | [CI Workflow](.github/workflows/ci.yaml) | GitHub Actions workflow configuration |
 | [Backend Integration Script](scripts/ci/backend-integration.sh) | Isolated PostgreSQL test environment orchestration |
 | [Verification Screenshots](docs/screenshots/03-continuous-integration/) | CI execution, Docker builds and failure recovery evidence |
+
+### Phase 4 - Container Security and Supply Chain Security
+
+| Document | Description |
+| --- | --- |
+| [Security Architecture](docs/architecture/security-architecture.md) | Security layers, runtime controls, registry publishing and trust boundaries |
+| [Container Security Implementation](docs/implementation/container-security.md) | Implementation history, remediation results, controlled failure tests and supply chain validation |
+| [Container Security Runbook](docs/runbooks/container-security.md) | Operational security validation, troubleshooting, registry and signature verification |
+| [Container Security Policy](scripts/ci/container-security-gate.py) | Fail-closed vulnerability policy evaluator |
+| [Security Policy Tests](tests/test_container_security_gate.py) | Automated evaluator validation |
+| [Verification Screenshots](docs/screenshots/04-container-security/) | Complete Phase 4 verification evidence |
+
+Earlier phase documentation preserves historical
+implementation milestones. Refer to the Phase 4
+documents and current workflow for the updated
+security and container publication configuration.
 
 ## Author
 
