@@ -19,10 +19,31 @@ cleanup() {
     echo
     echo "===== CLEANING UP TEST RESOURCES ====="
 
-    docker rm -fv "$DB_CONTAINER" >/dev/null 2>&1 || true
-    docker network rm "$NETWORK" >/dev/null 2>&1 || true
+    local cleanup_failed=0
 
-    echo "Temporary test resource cleanup attempted"
+    if docker container inspect "$DB_CONTAINER" >/dev/null 2>&1; then
+        if ! docker rm -fv "$DB_CONTAINER" >/dev/null; then
+            echo "ERROR: Test container cleanup failed" >&2
+            cleanup_failed=1
+        fi
+    fi
+
+    if docker network inspect "$NETWORK" >/dev/null 2>&1; then
+        if ! docker network rm "$NETWORK" >/dev/null; then
+            echo "ERROR: Test network cleanup failed" >&2
+            cleanup_failed=1
+        fi
+    fi
+
+    if [[ "$cleanup_failed" -ne 0 ]]; then
+        echo "ERROR: Temporary resource cleanup failed" >&2
+
+        if [[ "$exit_code" -eq 0 ]]; then
+            exit_code=1
+        fi
+    else
+        echo "Temporary test resource cleanup completed"
+    fi
 
     exit "$exit_code"
 }
