@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 2 - Application Preparation and Containerization
+**Latest Milestone:** Phase 3 - Continuous Integration
 
-**Next Phase:** Phase 3 - Continuous Integration
+**Next Phase:** Phase 4 - Container Security and Supply Chain Security
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -64,6 +64,22 @@ observability and reliability.
 - Controlled database failure and recovery testing.
 - Technical documentation and operational runbooks.
 
+### Continuous Integration
+
+- Automated frontend and backend validation using GitHub Actions.
+- Frontend regression testing and production compilation.
+- Backend configuration and REST API unit testing.
+- Isolated PostgreSQL integration testing.
+- Automated database bootstrap and schema migrations for CI.
+- Temporary test resource provisioning and cleanup.
+- Parallel frontend and backend CI jobs.
+- Automated Docker image builds using a build matrix.
+- Commit-SHA-based image tagging and OCI metadata labels.
+- Test-based dependency gating for Docker image builds.
+- Workflow concurrency control and path-based triggers.
+- Controlled CI failure detection and recovery validation.
+- CI architecture documentation and operational runbook.
+
 ## Application Preview
 
 ![TaskFlow 2.0 dashboard](docs/screenshots/02-application-containerization/13-taskflow-full-stack-dashboard.png)
@@ -102,6 +118,54 @@ through published host ports.
 See the [Application Architecture](docs/architecture/taskflow-architecture.md)
 for the detailed architecture and initialization workflow.
 
+## Continuous Integration Pipeline
+
+```mermaid
+flowchart TD
+    A["GitHub Repository"] --> B["GitHub Actions"]
+
+    B --> C["Frontend CI"]
+    B --> D["Backend CI"]
+
+    C --> C1["765 Frontend Tests"]
+    C1 --> C2["Production Build"]
+
+    D --> D1["Isolated PostgreSQL"]
+    D1 --> D2["34 Backend Tests"]
+
+    C2 --> E{"Both CI Jobs Successful?"}
+    D2 --> E
+
+    E -->|Yes| F["Docker Build Matrix"]
+    E -->|No| G["Docker Builds Skipped"]
+
+    F --> H["Frontend Image"]
+    F --> I["Backend Image"]
+
+    H --> J["Image Metadata Verification"]
+    I --> K["Image Metadata Verification"]
+```
+
+The pipeline executes frontend and backend validation
+independently on GitHub-hosted runners.
+
+Both validation jobs must succeed before the frontend
+and backend Docker image builds can begin.
+
+The verified Phase 3 baseline contains 765 frontend
+tests and 34 reported backend tests, including nested
+PostgreSQL integration subtests.
+
+Images are tagged using the workflow source SHA and
+inspected within the runner environment.
+
+Container registry publishing and automated deployment
+are not yet implemented.
+
+[View CI workflow executions](https://github.com/dennysallu/cloud-native-devops-platform/actions)
+
+[View Phase 3 verification screenshots](docs/screenshots/03-continuous-integration/)
+
 ## Technology Stack
 
 | Category | Technologies | Status |
@@ -111,13 +175,14 @@ for the detailed architecture and initialization workflow.
 | Database | PostgreSQL | Implemented |
 | Version Control | Git, GitHub | Implemented |
 | Containerization | Docker, Docker Compose | Implemented |
-| Application Testing | Vitest, React Testing Library | Implemented |
+| Application Testing | Vitest, React Testing Library, Node.js test runner, Supertest | Implemented |
 | Application Metrics | Prometheus-compatible metrics | Implemented |
 | Container Registry | GitHub Container Registry, Amazon ECR | Planned |
 | Infrastructure as Code | Terraform | Planned |
 | Container Orchestration | Kubernetes, K3s, Amazon EKS | Planned |
 | Application Packaging | Helm | Planned |
-| CI/CD | GitHub Actions | Planned |
+| Continuous Integration | GitHub Actions, Docker Buildx | Implemented |
+| Continuous Delivery | GitHub Actions, Argo CD | Planned |
 | GitOps | Argo CD | Planned |
 | Progressive Delivery | Argo Rollouts | Planned |
 | Security | Trivy, Gitleaks, Cosign, Kyverno | Planned |
@@ -154,6 +219,41 @@ restoration without restarting the backend container.
 
 This does not represent automated database failover
 or production high availability.
+
+## Continuous Integration Validation
+
+| Verification | Result |
+| --- | --- |
+| Frontend automated tests | 765/765 passed |
+| Backend automated tests | 34/34 passed |
+| PostgreSQL integration testing | Passed |
+| Temporary test resource cleanup | Passed |
+| Production frontend build | Passed |
+| GitHub Actions workflow static validation | Passed |
+| Automated frontend Docker image build | Passed |
+| Automated backend Docker image build | Passed |
+| Image metadata verification | Passed |
+| Intentional frontend failure detection | Passed |
+| Downstream Docker build dependency gating | Passed |
+| Manual pipeline recovery validation | Passed |
+| Temporary validation branch cleanup | Passed |
+
+The controlled failure experiment demonstrated that
+a failed frontend test prevents both downstream
+Docker image builds.
+
+After removing the intentional failure, a manually
+dispatched workflow successfully completed all four
+job executions.
+
+The temporary validation pull request was closed
+without merging, preserving the main branch.
+
+Dependency gating does not independently enforce
+pull request merge protection.
+
+See the [CI Implementation and Validation](docs/implementation/continuous-integration.md)
+document for detailed results and implementation history.
 
 ## Quick Start
 
@@ -236,6 +336,7 @@ troubleshooting and cleanup procedures.
 | observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
+| scripts/ci/ | Reusable CI and integration testing scripts |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -246,7 +347,7 @@ during their respective implementation phases.
 
 - [x] Phase 1: Initial environment setup
 - [x] Phase 2: Application preparation and containerization
-- [ ] Phase 3: Continuous integration
+- [x] Phase 3: Continuous integration
 - [ ] Phase 4: Container security and supply chain security
 - [ ] Phase 5: Kubernetes deployment
 - [ ] Phase 6: Helm application packaging
@@ -297,6 +398,11 @@ Implemented security controls include:
 - Production-only backend dependencies.
 - Internal database networking.
 - Loopback-only frontend access.
+- Read-only GitHub Actions repository permissions.
+- Disabled checkout credential persistence.
+- Temporary integration test database credentials.
+- Isolated CI database networking.
+- Test-based Docker image build dependency gating.
 
 The current application is intended for controlled
 lab use and is not a publicly accessible production
@@ -306,9 +412,17 @@ Application authentication, public HTTPS, database TLS,
 automated backups, high availability and production
 secret management are not yet implemented.
 
-Dedicated container security scanning, supply chain
-verification and Kubernetes security controls are
+Dedicated container security scanning, software bill
+of materials generation, image signing, registry
+publishing and Kubernetes security controls are
 planned for subsequent phases.
+
+CI-built images are currently inspected on temporary
+GitHub-hosted runners and are not retained for deployment.
+
+Required pull request status checks, immutable action
+and base image references, and runtime smoke testing
+of CI-built images are not yet implemented.
 
 ## Documentation
 
@@ -332,6 +446,17 @@ planned for subsequent phases.
 | [Docker Compose Runbook](docs/runbooks/docker-compose.md) | Deployment, operations, recovery and cleanup |
 | [Frontend Documentation](app/frontend/README.md) | Frontend development and integration |
 | [Verification Screenshots](docs/screenshots/02-application-containerization/) | Application, deployment and recovery evidence |
+
+### Phase 3 - Continuous Integration
+
+| Document | Description |
+| --- | --- |
+| [CI Architecture](docs/architecture/ci-architecture.md) | Pipeline design, job dependencies, test isolation and image builds |
+| [CI Implementation and Validation](docs/implementation/continuous-integration.md) | Implementation history, automated testing, failure and recovery results |
+| [CI Operational Runbook](docs/runbooks/continuous-integration.md) | Local validation, workflow operations, troubleshooting and maintenance |
+| [CI Workflow](.github/workflows/ci.yaml) | GitHub Actions workflow configuration |
+| [Backend Integration Script](scripts/ci/backend-integration.sh) | Isolated PostgreSQL test environment orchestration |
+| [Verification Screenshots](docs/screenshots/03-continuous-integration/) | CI execution, Docker builds and failure recovery evidence |
 
 ## Author
 
