@@ -144,12 +144,12 @@ jobs:
         run: ./scripts/ci/backend-integration.sh
 
   docker-build:
-    name: Docker Build (${{ matrix.component }})
+    name: Docker Build & Security Scan (${{ matrix.component }})
     needs:
       - frontend
       - backend
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     strategy:
       fail-fast: false
@@ -157,6 +157,14 @@ jobs:
         component:
           - frontend
           - backend
+          - database
+
+    env:
+      COMPONENT: ${{ matrix.component }}
+
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout repository
@@ -167,9 +175,14 @@ jobs:
       - name: Verify Docker Buildx availability
         run: docker buildx version
 
+      - name: Run container security policy tests
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+            -s tests \
+            -p test_container_security_gate.py \
+            -v
+
       - name: Build Docker image
-        env:
-          COMPONENT: ${{ matrix.component }}
         run: |
           docker buildx build \
             --platform linux/amd64 \
@@ -181,21 +194,93 @@ jobs:
             "app/${COMPONENT}"
 
       - name: Verify Docker image
-        env:
-          COMPONENT: ${{ matrix.component }}
+        id: image
         run: |
           IMAGE="taskflow-${COMPONENT}:${GITHUB_SHA}"
 
-          docker image inspect "$IMAGE" \
-            --format 'Image ID: {{.Id}}'
+          IMAGE_ID="$(docker image inspect "$IMAGE" \
+            --format '{{.Id}}')"
 
-          docker image inspect "$IMAGE" \
-            --format 'Platform: {{.Os}}/{{.Architecture}}'
+          PLATFORM="$(docker image inspect "$IMAGE" \
+            --format '{{.Os}}/{{.Architecture}}')"
 
-          docker image inspect "$IMAGE" \
-            --format 'Size (bytes): {{.Size}}'
+          REVISION="$(docker image inspect "$IMAGE" \
+            --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
 
-          docker image inspect "$IMAGE" \
-            --format 'Source revision: {{index .Config.Labels "org.opencontainers.image.revision"}}'
+          test "$PLATFORM" = "linux/amd64"
+          test "$REVISION" = "$GITHUB_SHA"
+
+          echo "Image: $IMAGE"
+          echo "Image ID: $IMAGE_ID"
+          echo "Platform: $PLATFORM"
+          echo "Source revision: $REVISION"
+
+          echo "id=$IMAGE_ID" >> "$GITHUB_OUTPUT"
 
           docker image ls "$IMAGE"
+
+      - name: Install checksum-verified Trivy
+        run: |
+          ./scripts/ci/install-trivy.sh "$RUNNER_TEMP/trivy/bin"
+          echo "$RUNNER_TEMP/trivy/bin" >> "$GITHUB_PATH"
+
+      - name: Scan exact container image
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+        run: |
+          REPORT_DIR="$RUNNER_TEMP/security-reports"
+          mkdir -p "$REPORT_DIR"
+
+          trivy image \
+            --image-src docker \
+            --scanners vuln \
+            --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL \
+            --ignore-unfixed=false \
+            --exit-code 0 \
+            --parallel 2 \
+            --timeout 10m \
+            --format json \
+            --output "$REPORT_DIR/trivy-${COMPONENT}.json" \
+            "$IMAGE_ID"
+
+          test -s "$REPORT_DIR/trivy-${COMPONENT}.json"
+
+          trivy --version
+
+      - name: Upload container vulnerability report
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-${{ matrix.component }}-${{ github.sha }}
+          path: ${{ runner.temp }}/security-reports/trivy-${{ matrix.component }}.json
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Enforce container security policy
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+        run: |
+          python3 scripts/ci/container-security-gate.py \
+            --report "$RUNNER_TEMP/security-reports/trivy-${COMPONENT}.json" \
+            --expected-image-id "$IMAGE_ID" |
+            tee "$RUNNER_TEMP/security-policy-${COMPONENT}.txt"
+
+      - name: Publish container security summary
+        if: always()
+        run: |
+          {
+            echo "## Container security - ${COMPONENT}"
+            echo ""
+            echo "Source revision: ${GITHUB_SHA}"
+            echo ""
+
+            POLICY_OUTPUT="$RUNNER_TEMP/security-policy-${COMPONENT}.txt"
+
+            if [[ -s "$POLICY_OUTPUT" ]]; then
+              echo '```text'
+              cat "$POLICY_OUTPUT"
+              echo '```'
+            else
+              echo "Security policy evaluation did not complete."
+              echo "Review the preceding workflow steps."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
