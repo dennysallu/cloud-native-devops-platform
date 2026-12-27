@@ -1,0 +1,12 @@
+title = "Cloud-Native DevSecOps Platform - Secret Detection"
+
+# Extend the built-in Gitleaks detection rules.
+# Retain default rules and their associated allowlists.
+[extend]
+useDefault = true
+
+# No project-specific allowlists or exclusions are
+# configured at this stage.
+#
+# Future exceptions must be reviewed, justified,
+# documented, and maintained through version control.
