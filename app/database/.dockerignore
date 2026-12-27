@@ -1,0 +1,5 @@
+# PostgreSQL image builds do not require local application files.
+# Deny all build-context files except the build configuration.
+**
+!Dockerfile
+!.dockerignore

@@ -1,4 +1,4 @@
-FROM node:22-alpine AS dependencies
+FROM node:22-alpine3.25 AS dependencies
 
 WORKDIR /app
 
@@ -7,7 +7,20 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 
-FROM node:22-alpine AS runtime
+FROM alpine:3.25 AS runtime
+
+# Apply available security updates to affected Alpine packages.
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client
+
+# Install only the system libraries required by the Node.js runtime.
+RUN apk add --no-cache libstdc++ libgcc ca-certificates
+
+# Preserve the non-root identity used by the official Node.js image.
+RUN addgroup -S -g 1000 node \
+    && adduser -S -D -u 1000 -G node node
+
+# Copy the Node.js executable without npm or other package managers.
+COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 
 ENV NODE_ENV=production \
     PORT=3000 \
