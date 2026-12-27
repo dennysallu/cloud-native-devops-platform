@@ -343,6 +343,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
 
     defaults:
       run:
@@ -373,6 +374,11 @@ jobs:
           ./scripts/ci/install-oras.sh "$RUNNER_TEMP/oras/bin"
           echo "$RUNNER_TEMP/oras/bin" >> "$GITHUB_PATH"
 
+      - name: Install checksum-verified Cosign
+        run: |
+          ./scripts/ci/install-cosign.sh "$RUNNER_TEMP/cosign/bin"
+          echo "$RUNNER_TEMP/cosign/bin" >> "$GITHUB_PATH"
+
       - name: Authenticate to GitHub Container Registry
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -391,6 +397,9 @@ jobs:
         env:
           SBOM_ARTIFACT_DIR: ${{ runner.temp }}/validated-sboms
         run: ./scripts/ci/attach-container-sboms.sh
+
+      - name: Sign and verify container images
+        run: ./scripts/ci/sign-container-images.sh
 
       - name: Log out of GitHub Container Registry
         if: always()
