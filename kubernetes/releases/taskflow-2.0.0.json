@@ -1,0 +1,16 @@
+{
+  "application": "taskflow",
+  "version": "2.0.0",
+  "sourceRevision": "255fac51d6db08f74606f7a0a4c629f8e227cd6c",
+  "sourceRepository": "https://github.com/dennysallu/cloud-native-devops-platform",
+  "platform": "linux/amd64",
+  "signatureTrust": {
+    "certificateIdentity": "https://github.com/dennysallu/cloud-native-devops-platform/.github/workflows/ci.yaml@refs/heads/main",
+    "oidcIssuer": "https://token.actions.githubusercontent.com"
+  },
+  "images": {
+    "frontend": "ghcr.io/dennysallu/taskflow-frontend@sha256:0c28a8f5dc673273e5180d032ae2b94d99e9ce1aec1c68fb4be61a985535fd6f",
+    "backend": "ghcr.io/dennysallu/taskflow-backend@sha256:5ffa82ce152201dcb9bea1d9319e453b1c2a879ddfe924fedfef75e372009c5c",
+    "database": "ghcr.io/dennysallu/taskflow-postgres@sha256:0cdff001feb3619f7108d6a7370c25fc24abde2ed1af8c7335268eba8fe3f482"
+  }
+}
