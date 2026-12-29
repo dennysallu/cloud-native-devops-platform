@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 4 - Container Security and Supply Chain Security
+**Latest Milestone:** Phase 5 - Kubernetes Deployment
 
-**Next Phase:** Phase 5 - Kubernetes Deployment
+**Next Phase:** Phase 6 - Helm Application Packaging
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -99,6 +99,25 @@ observability and reliability.
 - Independent public image and signature verification.
 - Controlled security rejection and recovery experiments.
 
+### Kubernetes Deployment
+
+- Repository-managed K3s installation and configuration.
+- Restricted Kubernetes namespace security.
+- Kubernetes Secrets encryption at rest.
+- Approved digest-pinned container images.
+- Hardened frontend and backend Deployments.
+- PostgreSQL StatefulSet with persistent storage.
+- Controlled database bootstrap, migration and seed Jobs.
+- Internal ClusterIP Services and Kubernetes DNS.
+- Six least-privilege NetworkPolicies.
+- Validated network isolation and restricted egress.
+- Resilient database Job startup readiness checks.
+- Automatic frontend and backend Pod recovery.
+- PostgreSQL Pod recovery and persistent data verification.
+- Reusable Bash deployment and application verification.
+- Non-destructive repeat-deployment execution.
+- Kubernetes architecture documentation and operational runbook.
+
 ## Application Preview
 
 ![TaskFlow 2.0 dashboard](docs/screenshots/02-application-containerization/13-taskflow-full-stack-dashboard.png)
@@ -109,7 +128,16 @@ database.
 
 [View all Phase 2 verification screenshots](docs/screenshots/02-application-containerization/)
 
-## Current Application Architecture
+### Kubernetes Application Preview
+
+![TaskFlow running on Kubernetes](docs/screenshots/05-kubernetes-deployment/16-kubernetes-taskflow-application-preview.png)
+
+TaskFlow 2.0 operating through the Kubernetes
+frontend, backend and PostgreSQL deployment.
+
+## Application Architecture
+
+### Docker Compose Deployment
 
 ~~~mermaid
 flowchart LR
@@ -125,8 +153,9 @@ flowchart LR
     D --- V
 ~~~
 
-The application currently runs in Docker Compose
-with separate frontend and internal database networks.
+The original Docker Compose deployment remains
+operational with separate frontend and internal
+database networks.
 
 Only the frontend is published on the host,
 using the loopback address 127.0.0.1:8080.
@@ -136,6 +165,58 @@ through published host ports.
 
 See the [Application Architecture](docs/architecture/taskflow-architecture.md)
 for the detailed architecture and initialization workflow.
+
+### Kubernetes Deployment
+
+~~~mermaid
+flowchart TD
+    U["Controlled Local Access"]
+
+    subgraph K["Single-node K3s Cluster"]
+        subgraph N["TaskFlow Namespace"]
+            F["Frontend ClusterIP Service"]
+            FP["React + Nginx Deployment - 2 Replicas"]
+            B["Backend ClusterIP Service"]
+            BP["Node.js + Express Deployment - 2 Replicas"]
+            D["PostgreSQL ClusterIP Service"]
+            DP["PostgreSQL StatefulSet - 1 Replica"]
+            V[("2 GiB Persistent Volume")]
+
+            F --> FP
+            FP --> B
+            B --> BP
+            BP --> D
+            D --> DP
+            DP --- V
+
+            J["Bootstrap / Migration / Seed Jobs"]
+            J --> D
+        end
+    end
+
+    U --> F
+~~~
+
+The Kubernetes deployment uses the approved
+TaskFlow 2.0 container image digests and
+repository-managed manifests.
+
+Application traffic is restricted through six
+NetworkPolicies with default-deny isolation
+and explicit permitted communication.
+
+The frontend and backend use two replicas
+each. PostgreSQL uses a single-replica
+StatefulSet with persistent storage.
+
+All application Services remain internal.
+Controlled local access is used instead of
+public ingress.
+
+The original Docker Compose deployment
+remains independently operational.
+
+[View the Kubernetes Architecture](docs/architecture/kubernetes-architecture.md)
 
 ## Continuous Integration Pipeline
 
@@ -189,7 +270,11 @@ Container images are verified by digest, associated
 with CycloneDX SBOMs and signed using Cosign with
 GitHub Actions OIDC.
 
-Automated workload deployment is not yet implemented.
+Repository-managed Kubernetes deployment automation
+has been implemented separately from the CI pipeline.
+
+Automatic CI-triggered deployment and GitOps
+continuous delivery are not yet implemented.
 
 [View CI workflow executions](https://github.com/dennysallu/cloud-native-devops-platform/actions)
 
@@ -213,7 +298,8 @@ Automated workload deployment is not yet implemented.
 | Container Registry | GitHub Container Registry | Implemented |
 | Cloud Container Registry | Amazon ECR | Planned |
 | Infrastructure as Code | Terraform | Planned |
-| Container Orchestration | Kubernetes, K3s, Amazon EKS | Planned |
+| Container Orchestration | Kubernetes, K3s | Implemented |
+| Managed Cloud Kubernetes | Amazon EKS | Planned |
 | Application Packaging | Helm | Planned |
 | Continuous Integration | GitHub Actions, Docker Buildx | Implemented |
 | Continuous Delivery | GitHub Actions, Argo CD | Planned |
@@ -360,7 +446,61 @@ See the [Container Security Implementation](docs/implementation/container-securi
 for detailed results, release references, controlled
 failure experiments and all 42 verification screenshots.
 
+## Kubernetes Deployment Validation
+
+| Verification | Result |
+| --- | --- |
+| K3s cluster installation and readiness | Passed |
+| Restricted namespace security | Passed |
+| Immutable application image verification | Passed |
+| PostgreSQL StatefulSet readiness | 1/1 |
+| Backend Deployment readiness | 2/2 |
+| Frontend Deployment readiness | 2/2 |
+| Database initialization Jobs | 3/3 Complete |
+| Active NetworkPolicies | 6/6 verified |
+| Permitted application connections | 2/2 passed |
+| Unauthorized network connections blocked | 10/10 passed |
+| Database Job startup resilience | 3/3 passed |
+| Original persistent storage preservation | Passed |
+| Database records and history preservation | Passed |
+| Deployment automation repeat execution | 2/2 passed |
+| Existing Docker Compose application availability | Passed |
+
+![Kubernetes NetworkPolicy enforcement verification](docs/screenshots/05-kubernetes-deployment/20-kubernetes-network-policy-enforcement-verification.png)
+
+### Controlled Workload Recovery Results
+
+| Recovery Scenario | Observed Recovery | Successful API Probes | Failed API Probes |
+| --- | ---: | ---: | ---: |
+| Backend Pod replacement | 8 seconds | 3 | 0 |
+| Frontend Pod replacement | 9 seconds | 4 | 0 |
+| PostgreSQL Pod replacement | 9 seconds | 2 | 2 |
+
+The backend and frontend recovery experiments
+preserved application availability across all
+sampled API requests.
+
+The single-replica PostgreSQL recovery test
+resulted in a temporary application interruption.
+The original persistent storage and verified
+database records were preserved.
+
+These results are laboratory observations,
+not production availability guarantees.
+
+[View PostgreSQL persistence and recovery evidence](docs/screenshots/05-kubernetes-deployment/24-postgresql-persistence-and-pod-recovery.png)
+
+![Kubernetes deployment automation repeat-execution verification](docs/screenshots/05-kubernetes-deployment/25-kubernetes-deployment-automation-verification.png)
+
+[View all 25 Phase 5 verification screenshots](docs/screenshots/05-kubernetes-deployment/)
+
+See the [Kubernetes Implementation and Validation](docs/implementation/kubernetes-deployment.md)
+document for implementation history, controlled
+experiments, troubleshooting and detailed results.
+
 ## Quick Start
+
+### Docker Compose
 
 Prerequisites:
 
@@ -437,6 +577,59 @@ See the [Docker Compose Runbook](docs/runbooks/docker-compose.md)
 for complete configuration, deployment, verification,
 troubleshooting and cleanup procedures.
 
+### Kubernetes
+
+The Kubernetes deployment targets the supported
+single-node K3s laboratory environment.
+
+Review the [Kubernetes Deployment Runbook](docs/runbooks/kubernetes-deployment.md)
+before preparing or modifying a cluster.
+
+The supported K3s configuration and installation
+scripts are maintained in the repository.
+
+Verify an existing supported cluster:
+
+~~~bash
+bash scripts/kubernetes/verify-k3s.sh
+~~~
+
+Review the deployment plan:
+
+~~~bash
+./scripts/kubernetes/deploy-taskflow.sh --plan
+~~~
+
+Explicitly request deployment with optional
+demonstration data:
+
+~~~bash
+./scripts/kubernetes/deploy-taskflow.sh --apply --seed-demo
+~~~
+
+Verify the application:
+
+~~~bash
+./scripts/kubernetes/verify-taskflow.sh --require-demo-seed
+~~~
+
+Existing complete deployments are verified
+without recreating workloads, rotating
+credentials or deleting persistent storage.
+
+The seed option verifies previous demonstration
+seed execution on an existing deployment.
+
+The deployment automation rejects incomplete
+environments rather than repairing them
+automatically.
+
+A complete fresh-cluster deployment using the
+combined automation script remains untested.
+
+Use the controlled application access procedures
+documented in the Kubernetes deployment runbook.
+
 ## Repository Structure
 
 | Directory | Purpose |
@@ -447,13 +640,14 @@ troubleshooting and cleanup procedures.
 | app/database/ | Hardened PostgreSQL image, bootstrap, migrations and seeds |
 | app/compose.yaml | Local application orchestration |
 | infrastructure/ | Infrastructure as Code |
-| kubernetes/ | Kubernetes resource manifests |
+| kubernetes/ | K3s configuration, approved release lock and Kubernetes manifests |
 | helm/ | Helm charts |
 | gitops/ | GitOps deployment configurations |
 | observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
 | scripts/ci/ | CI, security scanning, SBOM, publishing and signing automation |
+| scripts/kubernetes/ | K3s provisioning, credential management, deployment and verification |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -466,7 +660,7 @@ during their respective implementation phases.
 - [x] Phase 2: Application preparation and containerization
 - [x] Phase 3: Continuous integration
 - [x] Phase 4: Container security and supply chain security
-- [ ] Phase 5: Kubernetes deployment
+- [x] Phase 5: Kubernetes deployment
 - [ ] Phase 6: Helm application packaging
 - [ ] Phase 7: GitOps continuous delivery
 - [ ] Phase 8: Observability
@@ -514,7 +708,16 @@ The current implementation includes:
 - Restricted application database permissions and SCRAM authentication.
 - Non-root application runtime execution.
 - Read-only root filesystems and capability restrictions.
-- Isolated database networking and loopback-only frontend access.
+- Isolated Docker Compose database networking and loopback-only frontend access.
+- Restricted Kubernetes namespace Pod Security enforcement.
+- Kubernetes Secrets encryption at rest.
+- Restricted administrative Kubernetes configuration.
+- Digest-pinned Kubernetes workload images.
+- Separate Kubernetes administrative and application database Secrets.
+- Default-deny Kubernetes NetworkPolicy isolation.
+- Explicit permitted workload communication and DNS resolution.
+- Validated same-namespace and cross-namespace network isolation.
+- Internal Kubernetes Services without public exposure.
 - Least-privilege workflow permissions.
 - Checksum-verified security tool installation.
 - Image identity verification and GHCR publishing.
@@ -536,6 +739,9 @@ Registry publication, SBOM attachment and signing are
 sequential operations. A failed subsequent step may
 leave a partially published release.
 
+The Kubernetes deployment uses approved immutable
+image digests from a repository-managed release lock.
+
 The project does not yet enforce image signatures at
 deployment or Kubernetes admission time.
 
@@ -543,11 +749,29 @@ Application authentication, public HTTPS, database TLS,
 production secret management, automated backups and
 high availability remain future work.
 
+The current Kubernetes environment uses a single
+node, one PostgreSQL replica and node-local storage.
+It does not provide database failover or node-failure
+tolerance.
+
+Deployment automation has been validated through
+two non-destructive repeat executions against the
+existing Kubernetes environment.
+
+A complete fresh-cluster deployment, automated
+upgrades, continuous drift reconciliation and
+full database restoration remain untested or
+unimplemented.
+
 Required pull request status checks and branch
 protection are not yet configured.
 
 See the [Security Architecture](docs/architecture/security-architecture.md)
-for the implemented controls and trust boundaries.
+for container and supply chain security controls.
+
+See the [Kubernetes Architecture](docs/architecture/kubernetes-architecture.md)
+for Kubernetes workload security, network isolation,
+persistent storage and architectural boundaries.
 
 ## Documentation
 
@@ -594,10 +818,28 @@ for the implemented controls and trust boundaries.
 | [Security Policy Tests](tests/test_container_security_gate.py) | Automated evaluator validation |
 | [Verification Screenshots](docs/screenshots/04-container-security/) | Complete Phase 4 verification evidence |
 
+### Phase 5 - Kubernetes Deployment
+
+| Document | Description |
+| --- | --- |
+| [Kubernetes Architecture](docs/architecture/kubernetes-architecture.md) | Cluster design, application workloads, network security, storage and deployment automation |
+| [Kubernetes Implementation and Validation](docs/implementation/kubernetes-deployment.md) | Implementation milestones, enforcement tests, troubleshooting, recovery and automation results |
+| [Kubernetes Deployment Runbook](docs/runbooks/kubernetes-deployment.md) | Deployment, verification, troubleshooting and recovery procedures |
+| [Approved Application Release](kubernetes/releases/taskflow-2.0.0.json) | Approved source revision and immutable container image references |
+| [K3s Cluster Configuration](kubernetes/cluster/k3s/) | Repository-managed cluster configuration and version |
+| [Kubernetes Manifests](kubernetes/) | Declarative application and network security resources |
+| [Kubernetes Automation Scripts](scripts/kubernetes/) | Cluster provisioning, Secret management, deployment and application verification |
+| [Verification Screenshots](docs/screenshots/05-kubernetes-deployment/) | Kubernetes deployment, security, resilience and automation evidence |
+
 Earlier phase documentation preserves historical
-implementation milestones. Refer to the Phase 4
-documents and current workflow for the updated
-security and container publication configuration.
+implementation milestones.
+
+Refer to the Phase 4 documentation for container
+and supply chain security implementation.
+
+Refer to the Phase 5 documentation for the current
+Kubernetes deployment architecture, workload
+security and operational procedures.
 
 ## Author
 
