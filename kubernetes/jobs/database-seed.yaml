@@ -1,0 +1,112 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: taskflow-db-seed
+  namespace: taskflow
+  labels:
+    app.kubernetes.io/name: taskflow
+    app.kubernetes.io/component: database-seed
+    app.kubernetes.io/part-of: taskflow
+    app.kubernetes.io/version: "2.0.0"
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: taskflow
+        app.kubernetes.io/component: database-seed
+        app.kubernetes.io/part-of: taskflow
+
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: seed
+          image: ghcr.io/dennysallu/taskflow-backend@sha256:5ffa82ce152201dcb9bea1d9319e453b1c2a879ddfe924fedfef75e372009c5c
+          imagePullPolicy: IfNotPresent
+
+          workingDir: /app
+
+          command:
+            - node
+            - src/database/seed.js
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: taskflow-backend-config
+                  key: DB_HOST
+
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: taskflow-backend-config
+                  key: DB_PORT
+
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: taskflow-backend-config
+                  key: DB_NAME
+
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: taskflow-backend-config
+                  key: DB_SSL
+
+            - name: SEED_DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: taskflow-database-config
+                  key: POSTGRES_USER
+
+            - name: SEED_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-postgres-admin
+                  key: password
+
+            - name: SEEDS_DIR
+              value: /seeds
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+
+          volumeMounts:
+            - name: seed-files
+              mountPath: /seeds
+              readOnly: true
+
+      volumes:
+        - name: seed-files
+          configMap:
+            name: taskflow-db-seed-files
+            defaultMode: 0444
