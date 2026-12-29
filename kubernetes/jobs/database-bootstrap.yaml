@@ -34,6 +34,108 @@ spec:
         seccompProfile:
           type: RuntimeDefault
 
+      initContainers:
+        - name: wait-for-postgresql
+          image: ghcr.io/dennysallu/taskflow-postgres@sha256:0cdff001feb3619f7108d6a7370c25fc24abde2ed1af8c7335268eba8fe3f482
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+                set -eu
+
+                case "$DB_SSL" in
+                    true)
+                        export PGSSLMODE=verify-full
+                        ;;
+                    false)
+                        export PGSSLMODE=disable
+                        ;;
+                    *)
+                        echo "ERROR: Invalid DB_SSL configuration"
+                        exit 1
+                        ;;
+                esac
+
+                echo "===== WAIT FOR POSTGRESQL ====="
+                echo "Database host: $PGHOST"
+                echo "Database port: $PGPORT"
+
+                ATTEMPT=1
+                MAX_ATTEMPTS=12
+
+                while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+
+                    echo "Connection attempt $ATTEMPT/$MAX_ATTEMPTS"
+
+                    if pg_isready -t 3; then
+
+                        echo "PASS: PostgreSQL accepting connections"
+                        echo "PASS: Database startup readiness verified"
+
+                        exit 0
+
+                    fi
+
+                    if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+
+                        echo "Retrying in 5 seconds..."
+                        sleep 5
+
+                    fi
+
+                    ATTEMPT=$((ATTEMPT + 1))
+
+                done
+
+                echo "ERROR: PostgreSQL unavailable after bounded retries"
+                exit 1
+          env:
+            - name: PGHOST
+              valueFrom:
+                configMapKeyRef:
+                  name: "taskflow-backend-config"
+                  key: "DB_HOST"
+            - name: PGPORT
+              valueFrom:
+                configMapKeyRef:
+                  name: "taskflow-backend-config"
+                  key: "DB_PORT"
+            - name: PGDATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: "taskflow-backend-config"
+                  key: "DB_NAME"
+            - name: PGUSER
+              valueFrom:
+                configMapKeyRef:
+                  name: "taskflow-database-config"
+                  key: "POSTGRES_USER"
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: "taskflow-backend-config"
+                  key: "DB_SSL"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "16Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+
       containers:
         - name: bootstrap
           image: ghcr.io/dennysallu/taskflow-postgres@sha256:0cdff001feb3619f7108d6a7370c25fc24abde2ed1af8c7335268eba8fe3f482
