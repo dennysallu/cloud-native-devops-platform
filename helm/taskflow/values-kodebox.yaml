@@ -1,0 +1,13 @@
+# TaskFlow resource-constrained KodeBox deployment profile.
+#
+# This file overrides only the application replica counts.
+# All other settings are inherited from values.yaml.
+#
+# Database initialization and demo seed activation remain
+# controlled by the staged deployment workflow.
+
+backend:
+  replicaCount: 1
+
+frontend:
+  replicaCount: 1

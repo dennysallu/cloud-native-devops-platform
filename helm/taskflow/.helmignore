@@ -1,0 +1,38 @@
+# Version control metadata
+.git/
+.gitignore
+.hg/
+.hgignore
+.svn/
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+
+# Editor and IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+*.orig
+
+# Local environment configuration
+.env
+.env.*
+
+# Private credentials and key material
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+kubeconfig
+kubeconfig.yaml
+
+# Local logs and packaged charts
+*.log
+*.tgz

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: taskflow
+description: A secure, cloud-native TaskFlow application with frontend, backend and PostgreSQL components.
+type: application
+version: 0.1.0
+appVersion: "2.0.0"
+keywords:
+  - taskflow
+  - kubernetes
+  - devops
+  - postgresql
+  - cloud-native
+home: https://github.com/dennysallu/cloud-native-devops-platform
+sources:
+  - https://github.com/dennysallu/cloud-native-devops-platform

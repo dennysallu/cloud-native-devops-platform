@@ -1,0 +1,568 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TaskFlow Helm Chart Values",
+  "description": "Configuration validation for the TaskFlow Helm application chart.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lifecycle",
+    "images",
+    "database",
+    "backend",
+    "frontend",
+    "initialization",
+    "cluster",
+    "networkPolicy",
+    "tests"
+  ],
+  "properties": {
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage"
+      ],
+      "properties": {
+        "stage": {
+          "type": "string",
+          "enum": [
+            "foundation",
+            "bootstrap",
+            "migration",
+            "seed",
+            "application"
+          ]
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frontend",
+        "backend",
+        "database"
+      ],
+      "properties": {
+        "frontend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reference",
+            "pullPolicy"
+          ],
+          "properties": {
+            "reference": {
+              "type": "string",
+              "pattern": "^ghcr\\.io/dennysallu/taskflow-frontend@sha256:[a-f0-9]{64}$"
+            },
+            "pullPolicy": {
+              "$ref": "#/definitions/imagePullPolicy"
+            }
+          }
+        },
+        "backend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reference",
+            "pullPolicy"
+          ],
+          "properties": {
+            "reference": {
+              "type": "string",
+              "pattern": "^ghcr\\.io/dennysallu/taskflow-backend@sha256:[a-f0-9]{64}$"
+            },
+            "pullPolicy": {
+              "$ref": "#/definitions/imagePullPolicy"
+            }
+          }
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reference",
+            "pullPolicy"
+          ],
+          "properties": {
+            "reference": {
+              "type": "string",
+              "pattern": "^ghcr\\.io/dennysallu/taskflow-postgres@sha256:[a-f0-9]{64}$"
+            },
+            "pullPolicy": {
+              "$ref": "#/definitions/imagePullPolicy"
+            }
+          }
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicaCount",
+        "service",
+        "persistence",
+        "auth",
+        "resources"
+      ],
+      "properties": {
+        "replicaCount": {
+          "type": "integer",
+          "enum": [
+            1
+          ]
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port"
+          ],
+          "properties": {
+            "port": {
+              "type": "integer",
+              "enum": [
+                5432
+              ]
+            }
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "storageClassName",
+            "size"
+          ],
+          "properties": {
+            "storageClassName": {
+              "$ref": "#/definitions/dnsSubdomain"
+            },
+            "size": {
+              "$ref": "#/definitions/memoryQuantity"
+            }
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "admin",
+            "application"
+          ],
+          "properties": {
+            "admin": {
+              "$ref": "#/definitions/externalSecret"
+            },
+            "application": {
+              "$ref": "#/definitions/externalSecret"
+            }
+          }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "backend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicaCount",
+        "service",
+        "config",
+        "resources"
+      ],
+      "properties": {
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port"
+          ],
+          "properties": {
+            "port": {
+              "type": "integer",
+              "enum": [
+                3000
+              ]
+            }
+          }
+        },
+        "config": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "logLevel",
+            "shutdownTimeoutMs",
+            "dbPoolMax"
+          ],
+          "properties": {
+            "logLevel": {
+              "type": "string",
+              "enum": [
+                "fatal",
+                "error",
+                "warn",
+                "info",
+                "debug",
+                "trace",
+                "silent"
+              ]
+            },
+            "shutdownTimeoutMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000
+            },
+            "dbPoolMax": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "frontend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicaCount",
+        "service",
+        "resources"
+      ],
+      "properties": {
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port"
+          ],
+          "properties": {
+            "port": {
+              "type": "integer",
+              "enum": [
+                8080
+              ]
+            }
+          }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        }
+      }
+    },
+    "initialization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "demoSeed",
+        "waitForDatabase",
+        "bootstrap",
+        "migration",
+        "seed"
+      ],
+      "properties": {
+        "demoSeed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "waitForDatabase": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resources"
+          ],
+          "properties": {
+            "resources": {
+              "$ref": "#/definitions/resources"
+            }
+          }
+        },
+        "bootstrap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resources"
+          ],
+          "properties": {
+            "resources": {
+              "$ref": "#/definitions/resources"
+            }
+          }
+        },
+        "migration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resources"
+          ],
+          "properties": {
+            "resources": {
+              "$ref": "#/definitions/resources"
+            }
+          }
+        },
+        "seed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resources"
+          ],
+          "properties": {
+            "resources": {
+              "$ref": "#/definitions/resources"
+            }
+          }
+        }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dns"
+      ],
+      "properties": {
+        "dns": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "resolverIP",
+            "domain"
+          ],
+          "properties": {
+            "resolverIP": {
+              "$ref": "#/definitions/ipv4Address"
+            },
+            "domain": {
+              "$ref": "#/definitions/dnsSubdomain"
+            }
+          }
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dns"
+      ],
+      "properties": {
+        "dns": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "namespace",
+            "podSelector"
+          ],
+          "properties": {
+            "namespace": {
+              "$ref": "#/definitions/dnsLabel"
+            },
+            "podSelector": {
+              "$ref": "#/definitions/labelSelector"
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "applicationConnectivity"
+      ],
+      "properties": {
+        "applicationConnectivity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "resources"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "resources": {
+              "$ref": "#/definitions/resources"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "imagePullPolicy": {
+      "type": "string",
+      "enum": [
+        "Always",
+        "IfNotPresent"
+      ]
+    },
+    "cpuQuantity": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,8}m$"
+    },
+    "memoryQuantity": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,8}(Mi|Gi)$"
+    },
+    "dnsLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+    },
+    "dnsSubdomain": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$"
+    },
+    "secretKey": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "ipv4Address": {
+      "type": "string",
+      "pattern": "^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$"
+    },
+    "resourceQuantities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpu",
+        "memory"
+      ],
+      "properties": {
+        "cpu": {
+          "$ref": "#/definitions/cpuQuantity"
+        },
+        "memory": {
+          "$ref": "#/definitions/memoryQuantity"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "$ref": "#/definitions/resourceQuantities"
+        },
+        "limits": {
+          "$ref": "#/definitions/resourceQuantities"
+        }
+      }
+    },
+    "externalSecret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "existingSecret",
+        "passwordKey"
+      ],
+      "properties": {
+        "existingSecret": {
+          "$ref": "#/definitions/dnsSubdomain"
+        },
+        "passwordKey": {
+          "$ref": "#/definitions/secretKey"
+        }
+      }
+    },
+    "labelSelector": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 63,
+        "pattern": "^([A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?)?$"
+      },
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 317,
+        "allOf": [
+          {
+            "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*/)?[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$"
+          },
+          {
+            "anyOf": [
+              {
+                "pattern": "^[^/]{1,63}$"
+              },
+              {
+                "pattern": "^[^/]{1,253}/[^/]{1,63}$"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "lifecycle": {
+            "properties": {
+              "stage": {
+                "enum": [
+                  "seed"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "initialization": {
+            "properties": {
+              "demoSeed": {
+                "properties": {
+                  "enabled": {
+                    "enum": [
+                      true
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

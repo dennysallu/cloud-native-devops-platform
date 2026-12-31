@@ -1,0 +1,5 @@
+{{- /*
+Run centralized configuration validation during chart
+rendering without generating a Kubernetes resource.
+*/ -}}
+{{- include "taskflow.validateConfiguration" . -}}
