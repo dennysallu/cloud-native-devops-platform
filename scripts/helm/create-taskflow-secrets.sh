@@ -29,7 +29,9 @@ Options:
   --app-key KEY          Application password key
   -h, --help             Display this help message
 
-The target namespace must already exist.
+The target namespace must already exist and enforce restricted Pod Security.
+Fresh credentials are refused when existing database storage or
+StatefulSets are detected.
 
 Existing valid credentials are preserved.
 Partial Secret configurations are rejected.
@@ -122,7 +124,21 @@ echo "Namespace: $NS"
 echo "Administrator Secret: $ADMIN_SECRET"
 echo "Application Secret: $APP_SECRET"
 
-"${K[@]}" get namespace "$NS" > /dev/null
+"${K[@]}" get namespace "$NS" -o json |
+    jq -e '
+        .status.phase == "Active" and
+        (.metadata.labels |
+            .["app.kubernetes.io/part-of"] == "taskflow" and
+            .["pod-security.kubernetes.io/enforce"] == "restricted" and
+            .["pod-security.kubernetes.io/enforce-version"] == "v1.37" and
+            .["pod-security.kubernetes.io/audit"] == "restricted" and
+            .["pod-security.kubernetes.io/audit-version"] == "v1.37" and
+            .["pod-security.kubernetes.io/warn"] == "restricted" and
+            .["pod-security.kubernetes.io/warn-version"] == "v1.37")
+    ' > /dev/null ||
+    fail "Target namespace does not meet TaskFlow security requirements"
+
+echo "PASS: Restricted TaskFlow namespace verified"
 
 ENCRYPTION="$(sudo /usr/local/bin/k3s secrets-encrypt status)"
 
@@ -198,6 +214,23 @@ fi
 if [[ -n "$ADMIN_EXISTS" || -n "$APP_EXISTS" ]]; then
     fail "Partial Secret configuration detected; investigate before continuing"
 fi
+
+# Never generate replacement credentials for an existing database.
+# Retained storage may still require the original passwords.
+
+"${K[@]}" -n "$NS" get statefulsets,pvc -o json |
+    jq -e '.items | length == 0' > /dev/null ||
+    fail "Existing StatefulSet or PVC detected; recover original credentials"
+
+"${K[@]}" get pv -o json |
+    jq -e --arg ns "$NS" '
+        [.items[] |
+            select(.spec.claimRef.namespace == $ns)]
+        | length == 0
+    ' > /dev/null ||
+    fail "Existing persistent volume claim reference detected; recover original credentials"
+
+echo "PASS: No existing StatefulSets or database storage detected"
 
 TMP_DIR="$(mktemp -d)"
 
