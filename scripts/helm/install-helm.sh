@@ -12,6 +12,22 @@ SHA256="$(cat "$TOOLING_DIR/sha256-linux-amd64.txt")"
 KEY_FPR="$(cat "$TOOLING_DIR/signing-key-fingerprint.txt")"
 
 INSTALL_PATH="/usr/local/bin/helm"
+CUSTOM_INSTALL="false"
+
+if [[ $# -gt 1 ]]; then
+    echo "Usage: install-helm.sh [ABSOLUTE_INSTALL_DIRECTORY]" >&2
+    exit 1
+fi
+
+if [[ $# -eq 1 ]]; then
+    if [[ "$1" != /* || "$1" == "/" ]]; then
+        echo "ERROR: An absolute installation directory is required" >&2
+        exit 1
+    fi
+
+    CUSTOM_INSTALL="true"
+    INSTALL_PATH="${1%/}/helm"
+fi
 
 die() {
     echo "ERROR: $*" >&2
@@ -49,7 +65,9 @@ ARCHIVE="helm-${VERSION}-linux-amd64.tar.gz"
 
 CURRENT_HELM="$(command -v helm || true)"
 
-if [[ -n "$CURRENT_HELM" && "$CURRENT_HELM" != "$INSTALL_PATH" ]]; then
+if [[ "$CUSTOM_INSTALL" == "false" &&
+      -n "$CURRENT_HELM" &&
+      "$CURRENT_HELM" != "$INSTALL_PATH" ]]; then
     die "Unexpected Helm installation detected: $CURRENT_HELM"
 fi
 
@@ -197,7 +215,13 @@ if [[ -e "$INSTALL_PATH" ]]; then
 
 else
 
-    if [[ "$EUID" -eq 0 ]]; then
+    if [[ "$CUSTOM_INSTALL" == "true" ]]; then
+
+        mkdir -p "$(dirname "$INSTALL_PATH")"
+
+        install -m 0755 "$VERIFIED_BINARY" "$INSTALL_PATH"
+
+    elif [[ "$EUID" -eq 0 ]]; then
 
         install -o root -g root -m 0755 \
             "$VERIFIED_BINARY" "$INSTALL_PATH"
@@ -221,8 +245,12 @@ echo "===== VERIFY INSTALLED HELM BINARY ====="
 
 hash -r
 
-[[ "$(command -v helm)" == "$INSTALL_PATH" ]] \
-    || die "Unexpected Helm executable path"
+if [[ "$CUSTOM_INSTALL" == "false" ]]; then
+
+    [[ "$(command -v helm)" == "$INSTALL_PATH" ]] \
+        || die "Unexpected Helm executable path"
+
+fi
 
 cmp -s "$VERIFIED_BINARY" "$INSTALL_PATH" \
     || die "Installed Helm binary verification failed"
@@ -232,8 +260,17 @@ INSTALLED_VERSION="$("$INSTALL_PATH" version --template '{{.Version}}')"
 [[ "$INSTALLED_VERSION" == "$VERSION" ]] \
     || die "Installed Helm version mismatch"
 
-[[ "$(stat -c '%u:%g:%a' "$INSTALL_PATH")" == "0:0:755" ]] \
-    || die "Unexpected Helm binary ownership or permissions"
+if [[ "$CUSTOM_INSTALL" == "true" ]]; then
+
+    [[ "$(stat -c '%u:%g:%a' "$INSTALL_PATH")" == "$(id -u):$(id -g):755" ]] \
+        || die "Unexpected custom Helm binary ownership or permissions"
+
+else
+
+    [[ "$(stat -c '%u:%g:%a' "$INSTALL_PATH")" == "0:0:755" ]] \
+        || die "Unexpected Helm binary ownership or permissions"
+
+fi
 
 echo
 echo "===== FINAL HELM INSTALLATION RESULT ====="
@@ -242,7 +279,7 @@ date -u
 
 echo "Installed Helm version: $INSTALLED_VERSION"
 echo "Binary location: $INSTALL_PATH"
-echo "Binary ownership: root:root"
+echo "Binary ownership: $(stat -c '%U:%G' "$INSTALL_PATH")"
 echo "Binary permissions: 755"
 echo "Archive SHA-256: $SHA256"
 echo "Signing-key fingerprint: $KEY_FPR"

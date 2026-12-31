@@ -75,6 +75,30 @@ jobs:
       - name: Confirm secret scanning success
         run: echo "PASS - Git history and current source secret scans completed"
 
+  helm-validation:
+    name: Helm Chart Validation
+    needs: secret-scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install verified version-pinned Helm
+        run: |
+          ./scripts/helm/install-helm.sh "$RUNNER_TEMP/helm/bin"
+          echo "$RUNNER_TEMP/helm/bin" >> "$GITHUB_PATH"
+
+      - name: Validate Helm chart and automation
+        run: ./scripts/ci/validate-helm.sh
+
   frontend:
     name: Frontend CI
     needs: secret-scan
@@ -335,7 +359,9 @@ jobs:
 
   publish-images:
     name: Publish Approved Images to GHCR
-    needs: docker-build
+    needs:
+      - docker-build
+      - helm-validation
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
