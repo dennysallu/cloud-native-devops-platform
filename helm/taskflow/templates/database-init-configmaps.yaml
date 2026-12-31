@@ -1,12 +1,20 @@
 {{- $stage := .Values.lifecycle.stage -}}
 {{- if has $stage (list "bootstrap" "migration" "seed") }}
 {{- $directories := dict "bootstrap" "bootstrap" "migration" "migrations" "seed" "seeds" -}}
+{{- $requiredAssets := dict
+    "bootstrap" (list "001_application_role.sql" "bootstrap.sh")
+    "migration" (list "001_initial_schema.sql")
+    "seed" (list "001_demo_data.sql")
+-}}
 {{- $directory := index $directories $stage -}}
 {{- $pattern := printf "files/database/%s/*" $directory -}}
 {{- $files := .Files.Glob $pattern -}}
-{{- if eq (len $files) 0 -}}
-{{- fail (printf "Missing database assets for lifecycle stage %s" $stage) -}}
-{{- end }}
+{{- range $filename := index $requiredAssets $stage -}}
+    {{- $path := printf "files/database/%s/%s" $directory $filename -}}
+    {{- if eq (len ($.Files.Get $path)) 0 -}}
+        {{- fail (printf "Missing or empty required database asset: %s" $path) -}}
+    {{- end -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
