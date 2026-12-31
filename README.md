@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 5 - Kubernetes Deployment
+**Latest Milestone:** Phase 6 - Helm Application Packaging
 
-**Next Phase:** Phase 6 - Helm Application Packaging
+**Next Phase:** Phase 7 - GitOps Continuous Delivery
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -118,6 +118,28 @@ observability and reliability.
 - Non-destructive repeat-deployment execution.
 - Kubernetes architecture documentation and operational runbook.
 
+### Helm Application Packaging
+
+- Secure version-pinned Helm installation with checksum
+  and cryptographic signature verification.
+- Reusable TaskFlow Helm chart with JSON Schema validation.
+- Standard and resource-efficient deployment profiles.
+- Explicit database bootstrap, migration and optional seed stages.
+- External database Secret provisioning and preservation.
+- Restricted workload security and default-deny network policies.
+- Approved digest-pinned application container images.
+- Persistent PostgreSQL storage retention.
+- Automated Helm deployment and release verification.
+- Non-destructive repeat-deployment execution.
+- Application connectivity testing through Helm test hooks.
+- Controlled release upgrades and configuration rollback.
+- Database migration and seed idempotency validation.
+- PostgreSQL Pod recreation and persistent data verification.
+- Helm uninstall and reinstall with retained database storage.
+- Automated Helm chart validation through GitHub Actions.
+- Helm validation dependency gating for GHCR image publishing.
+- Helm architecture documentation and operational runbook.
+
 ## Application Preview
 
 ![TaskFlow 2.0 dashboard](docs/screenshots/02-application-containerization/13-taskflow-full-stack-dashboard.png)
@@ -218,6 +240,56 @@ remains independently operational.
 
 [View the Kubernetes Architecture](docs/architecture/kubernetes-architecture.md)
 
+### Helm Application Packaging
+
+~~~mermaid
+flowchart TD
+    C["TaskFlow Helm Chart"]
+    V["Standard or KodeBox Values"]
+    S["External Database Secrets"]
+
+    C --> L["Validated Lifecycle Configuration"]
+    V --> L
+
+    L --> F["Foundation"]
+    F --> B["Database Role Bootstrap"]
+    B --> M["Schema Migration"]
+    M --> D{"Demo Seed Enabled?"}
+
+    D -->|Yes| SE["Seed Job"]
+    D -->|No| A["Application Deployment"]
+    SE --> A
+
+    S --> F
+    S --> B
+    S --> M
+
+    A --> T["Helm Connectivity Test"]
+    F --> P[("Retained PostgreSQL PVC")]
+~~~
+
+The Helm chart packages TaskFlow using an explicit
+database initialization lifecycle.
+
+The Helm release operates in the dedicated
+taskflow-helm namespace without adopting or
+replacing the original Kubernetes deployment.
+
+| Component | Standard | KodeBox |
+| --- | ---: | ---: |
+| Frontend replicas | 2 | 1 |
+| Backend replicas | 2 | 1 |
+| PostgreSQL replicas | 1 | 1 |
+| PostgreSQL storage | 2 GiB | 2 GiB |
+
+The lightweight KodeBox profile is the default
+for the repository-managed deployment automation.
+
+Database credentials are provisioned independently
+of Helm release ownership.
+
+[View the Helm Architecture](docs/architecture/helm-architecture.md)
+
 ## Continuous Integration Pipeline
 
 ~~~mermaid
@@ -226,6 +298,7 @@ flowchart TD
 
     B --> C["Frontend Audit, Tests and Build"]
     B --> D["Backend Audit and Integration Tests"]
+    B --> HV["Helm Installation and Chart Validation"]
 
     C --> E["Docker Build Matrix"]
     D --> E
@@ -243,7 +316,8 @@ flowchart TD
     J -->|No| K["Reject Image"]
     J -->|Yes| L["Generate and Validate CycloneDX SBOM"]
 
-    L --> M{"Push to Main and All Images Approved?"}
+    L --> M{"Push to Main and All Gates Passed?"}
+    HV --> M
 
     M -->|Yes| N["Publish Approved Images to GHCR"]
     M -->|No| O["Validation Only or Publishing Skipped"]
@@ -263,6 +337,13 @@ the affected image from passing its security gate.
 Only a successful main-branch push can publish the
 previously scanned and approved images.
 
+The Helm validation job runs after secret scanning
+and independently of the application CI jobs.
+
+Successful Helm chart validation is required alongside
+Docker build and security validation before image
+publication.
+
 Pull requests and manually dispatched workflows
 perform validation without publishing images.
 
@@ -270,8 +351,14 @@ Container images are verified by digest, associated
 with CycloneDX SBOMs and signed using Cosign with
 GitHub Actions OIDC.
 
-Repository-managed Kubernetes deployment automation
-has been implemented separately from the CI pipeline.
+Repository-managed Kubernetes and Helm deployment
+automation have been implemented separately from
+the CI pipeline.
+
+The Helm CI job verifies installation integrity,
+chart configuration, database assets, template
+rendering and chart packaging without requiring
+Kubernetes credentials.
 
 Automatic CI-triggered deployment and GitOps
 continuous delivery are not yet implemented.
@@ -300,7 +387,7 @@ continuous delivery are not yet implemented.
 | Infrastructure as Code | Terraform | Planned |
 | Container Orchestration | Kubernetes, K3s | Implemented |
 | Managed Cloud Kubernetes | Amazon EKS | Planned |
-| Application Packaging | Helm | Planned |
+| Application Packaging | Helm | Implemented |
 | Continuous Integration | GitHub Actions, Docker Buildx | Implemented |
 | Continuous Delivery | GitHub Actions, Argo CD | Planned |
 | GitOps | Argo CD | Planned |
@@ -498,6 +585,83 @@ See the [Kubernetes Implementation and Validation](docs/implementation/kubernete
 document for implementation history, controlled
 experiments, troubleshooting and detailed results.
 
+## Helm Application Packaging Validation
+
+| Verification | Result |
+| --- | --- |
+| Version-pinned Helm installation | Passed |
+| Archive checksum and signature verification | Passed |
+| Chart schema and template validation | Passed |
+| Database source consistency | 4/4 passed |
+| Profile and lifecycle validation | 10/10 passed |
+| Kubernetes server-side dry-run submissions | 69 accepted |
+| Restricted Pod Security admission rejection | Passed |
+| Database initialization stages | Passed |
+| PostgreSQL StatefulSet readiness | 1/1 |
+| KodeBox frontend and backend readiness | 1/1 each |
+| Helm connectivity test | Passed |
+| Frontend, health and Projects API endpoints | HTTP 200 |
+| Controlled upgrade to standard profile | Passed |
+| Configuration rollback | Passed |
+| Database migration and seed idempotency | Passed |
+| PostgreSQL Pod recreation and persistence | Passed |
+| Uninstall and persistent storage retention | Passed |
+| Reinstall and database data preservation | Passed |
+| Automated fresh deployment with demo data | Passed |
+| Non-destructive repeat deployment | Passed |
+| Original application preservation | Passed |
+| GitHub Actions Helm validation | Passed |
+
+![Automated Helm deployment](docs/screenshots/06-helm-packaging/28-helm-automated-fresh-deployment.png)
+
+### Helm Release Lifecycle
+
+The controlled upgrade increased frontend and
+backend replicas from one to two.
+
+Rollback restored the earlier lightweight
+application configuration.
+
+Database records, migration history and seed
+history were preserved during the tested
+persistence experiments.
+
+The uninstall and reinstall experiment reused
+the original PostgreSQL PVC and external Secrets.
+
+This demonstrates storage retention and reuse,
+not independently validated backup restoration.
+
+Helm rollback does not reverse database migrations.
+
+[View persistent storage verification](docs/screenshots/06-helm-packaging/26-helm-reinstall-and-database-data-preservation.png)
+
+### Helm Continuous Integration
+
+The Helm validation job was successfully verified
+in GitHub Actions workflow run 44, corresponding
+to implementation commit 6c3e3ed.
+
+| Verification | Result |
+| --- | --- |
+| Overall CI workflow | Success |
+| Total workflow duration | 3 minutes 44 seconds |
+| Helm validation job duration | 7 seconds |
+| Automation script syntax | 6/6 passed |
+| Database source consistency | 4/4 passed |
+| Profile and lifecycle validation | 10/10 passed |
+| Chart packaging | Passed |
+| Packaged and source rendering | Identical |
+| GHCR image publishing | Passed |
+
+![Helm-integrated GitHub Actions workflow](docs/screenshots/06-helm-packaging/31-helm-github-actions-workflow-success.png)
+
+[View all 33 Phase 6 verification screenshots](docs/screenshots/06-helm-packaging/)
+
+See the [Helm Implementation and Validation](docs/implementation/helm-packaging.md)
+document for detailed results, implementation history
+and operational limitations.
+
 ## Quick Start
 
 ### Docker Compose
@@ -630,6 +794,75 @@ combined automation script remains untested.
 Use the controlled application access procedures
 documented in the Kubernetes deployment runbook.
 
+### Helm
+
+The Helm deployment targets the supported K3s
+laboratory environment.
+
+Review the [Helm Operational Runbook](docs/runbooks/helm-packaging.md)
+before deploying or modifying a release.
+
+Install or verify the approved Helm executable:
+
+~~~bash
+./scripts/helm/install-helm.sh
+~~~
+
+Validate the chart:
+
+~~~bash
+./scripts/ci/validate-helm.sh
+~~~
+
+Review the deployment plan:
+
+~~~bash
+./scripts/helm/deploy-taskflow.sh \\
+  --plan \\
+  --namespace taskflow-helm \\
+  --profile kodebox \\
+  --demo-seed
+~~~
+
+Explicitly request deployment:
+
+~~~bash
+./scripts/helm/deploy-taskflow.sh \\
+  --apply \\
+  --namespace taskflow-helm \\
+  --profile kodebox \\
+  --demo-seed
+~~~
+
+Verify the application and connectivity:
+
+~~~bash
+./scripts/helm/verify-taskflow.sh \\
+  --namespace taskflow-helm \\
+  --test
+~~~
+
+Omit --demo-seed when demonstration data is not
+required for a fresh deployment.
+
+The deployment script orchestrates PostgreSQL
+foundation, database role bootstrap, schema
+migration, optional seeding and application
+deployment.
+
+Existing complete releases are verified without
+automatically replacing workloads, rotating
+credentials or modifying persistent storage.
+
+Fresh automated deployment with demonstration
+data has been verified in an isolated namespace.
+
+The Helm deployment does not replace the original
+raw Kubernetes or Docker Compose deployments.
+
+See the [TaskFlow Helm Chart README](helm/taskflow/README.md)
+for configuration options and chart-specific guidance.
+
 ## Repository Structure
 
 | Directory | Purpose |
@@ -641,13 +874,14 @@ documented in the Kubernetes deployment runbook.
 | app/compose.yaml | Local application orchestration |
 | infrastructure/ | Infrastructure as Code |
 | kubernetes/ | K3s configuration, approved release lock and Kubernetes manifests |
-| helm/ | Helm charts |
+| helm/ | TaskFlow Helm chart and approved tooling references |
 | gitops/ | GitOps deployment configurations |
 | observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
 | scripts/ci/ | CI, security scanning, SBOM, publishing and signing automation |
 | scripts/kubernetes/ | K3s provisioning, credential management, deployment and verification |
+| scripts/helm/ | Secure Helm installation, credential provisioning, deployment and verification |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -661,7 +895,7 @@ during their respective implementation phases.
 - [x] Phase 3: Continuous integration
 - [x] Phase 4: Container security and supply chain security
 - [x] Phase 5: Kubernetes deployment
-- [ ] Phase 6: Helm application packaging
+- [x] Phase 6: Helm application packaging
 - [ ] Phase 7: GitOps continuous delivery
 - [ ] Phase 8: Observability
 - [ ] Phase 9: Progressive delivery and scalability
@@ -723,6 +957,11 @@ The current implementation includes:
 - Image identity verification and GHCR publishing.
 - CycloneDX SBOM generation and OCI artifact attachment.
 - Keyless Cosign signing and trusted workflow identity verification.
+- Version-pinned Helm installation with checksum and signature verification.
+- Helm values schema and resource configuration validation.
+- External database Secret provisioning safeguards.
+- Helm persistent storage retention and controlled release lifecycle.
+- Automated Helm chart validation and image publishing dependency gating.
 
 The platform remains a controlled lab implementation.
 
@@ -758,10 +997,39 @@ Deployment automation has been validated through
 two non-destructive repeat executions against the
 existing Kubernetes environment.
 
-A complete fresh-cluster deployment, automated
-upgrades, continuous drift reconciliation and
-full database restoration remain untested or
-unimplemented.
+A complete fresh-cluster deployment using the raw
+Kubernetes automation remains untested.
+
+Fresh Helm deployment automation with demonstration
+data has been verified against the existing K3s cluster.
+
+Controlled Helm upgrades and configuration rollback
+have been verified. Automated upgrades and continuous
+drift reconciliation remain unimplemented.
+
+Helm rollback does not reverse database schema
+migrations.
+
+The tested Helm uninstall and reinstall procedure
+preserved and reused the existing PostgreSQL PVC
+and external Secrets.
+
+A precautionary logical backup was created and
+its archive inventory verified, but full database
+restoration has not been independently tested.
+
+PVC retention does not protect against explicit
+PVC or namespace deletion.
+
+Fresh non-seeded Helm deployment has been planned
+and rendered but not independently deployed.
+
+Helm CI validation does not perform live Kubernetes
+deployment or publish charts to an OCI registry.
+
+Comprehensive Helm-specific negative network tests,
+CRUD regression and load testing remain outside
+the verified Phase 6 scope.
 
 Required pull request status checks and branch
 protection are not yet configured.
@@ -831,15 +1099,32 @@ persistent storage and architectural boundaries.
 | [Kubernetes Automation Scripts](scripts/kubernetes/) | Cluster provisioning, Secret management, deployment and application verification |
 | [Verification Screenshots](docs/screenshots/05-kubernetes-deployment/) | Kubernetes deployment, security, resilience and automation evidence |
 
+### Phase 6 - Helm Application Packaging
+
+| Document | Description |
+| --- | --- |
+| [Helm Architecture](docs/architecture/helm-architecture.md) | Chart design, lifecycle strategy and architectural decisions |
+| [Helm Implementation and Validation](docs/implementation/helm-packaging.md) | Implementation history, security, lifecycle experiments and CI results |
+| [Helm Operational Runbook](docs/runbooks/helm-packaging.md) | Installation, deployment, verification, upgrades and troubleshooting |
+| [TaskFlow Helm Chart](helm/taskflow/) | Chart metadata, templates, values and configuration schema |
+| [Helm Chart README](helm/taskflow/README.md) | Chart configuration and quick-start instructions |
+| [Helm Automation Scripts](scripts/helm/) | Secure installation, credential management, deployment and verification |
+| [Helm CI Validation Script](scripts/ci/validate-helm.sh) | Reusable chart and automation validation |
+| [Verification Screenshots](docs/screenshots/06-helm-packaging/) | Helm deployment, lifecycle, persistence and CI evidence |
+
 Earlier phase documentation preserves historical
 implementation milestones.
 
 Refer to the Phase 4 documentation for container
 and supply chain security implementation.
 
-Refer to the Phase 5 documentation for the current
-Kubernetes deployment architecture, workload
-security and operational procedures.
+Refer to the Phase 5 documentation for the
+independent raw Kubernetes deployment architecture,
+workload security and operational procedures.
+
+Refer to the Phase 6 documentation for Helm chart
+packaging, release lifecycle management, deployment
+automation and CI validation.
 
 ## Author
 
