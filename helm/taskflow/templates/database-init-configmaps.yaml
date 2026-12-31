@@ -1,0 +1,19 @@
+{{- $stage := .Values.lifecycle.stage -}}
+{{- if has $stage (list "bootstrap" "migration" "seed") }}
+{{- $directories := dict "bootstrap" "bootstrap" "migration" "migrations" "seed" "seeds" -}}
+{{- $directory := index $directories $stage -}}
+{{- $pattern := printf "files/database/%s/*" $directory -}}
+{{- $files := .Files.Glob $pattern -}}
+{{- if eq (len $files) 0 -}}
+{{- fail (printf "Missing database assets for lifecycle stage %s" $stage) -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" (printf "db-%s-files" $stage)) }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" (printf "database-%s" $stage)) | nindent 4 }}
+data:
+  {{- $files.AsConfig | nindent 2 }}
+{{- end }}

@@ -1,0 +1,201 @@
+{{- if and (eq .Values.lifecycle.stage "seed") .Values.initialization.demoSeed.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-seed") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database-seed") | nindent 4 }}
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+
+  template:
+    metadata:
+      labels:
+        {{- include "taskflow.componentLabels" (dict "root" . "component" "database-seed") | nindent 8 }}
+
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+
+      initContainers:
+        - name: wait-for-postgresql
+          image: {{ .Values.images.database.reference | quote }}
+          imagePullPolicy: {{ .Values.images.database.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+                set -eu
+
+                case "$DB_SSL" in
+                    true)
+                        export PGSSLMODE=verify-full
+                        ;;
+                    false)
+                        export PGSSLMODE=disable
+                        ;;
+                    *)
+                        echo "ERROR: Invalid DB_SSL configuration"
+                        exit 1
+                        ;;
+                esac
+
+                echo "===== WAIT FOR POSTGRESQL ====="
+                echo "Database host: $PGHOST"
+                echo "Database port: $PGPORT"
+
+                ATTEMPT=1
+                MAX_ATTEMPTS=12
+
+                while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+
+                    echo "Connection attempt $ATTEMPT/$MAX_ATTEMPTS"
+
+                    if pg_isready -t 3; then
+
+                        echo "PASS: PostgreSQL accepting connections"
+                        echo "PASS: Database startup readiness verified"
+
+                        exit 0
+
+                    fi
+
+                    if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+
+                        echo "Retrying in 5 seconds..."
+                        sleep 5
+
+                    fi
+
+                    ATTEMPT=$((ATTEMPT + 1))
+
+                done
+
+                echo "ERROR: PostgreSQL unavailable after bounded retries"
+                exit 1
+          env:
+            - name: PGHOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_HOST"
+            - name: PGPORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_PORT"
+            - name: PGDATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_NAME"
+            - name: PGUSER
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+                  key: "POSTGRES_USER"
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_SSL"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            {{- toYaml .Values.initialization.waitForDatabase.resources | nindent 12 }}
+
+      containers:
+        - name: seed
+          image: {{ .Values.images.backend.reference | quote }}
+          imagePullPolicy: {{ .Values.images.backend.pullPolicy }}
+
+          workingDir: /app
+
+          command:
+            - node
+            - src/database/seed.js
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_HOST
+
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_PORT
+
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_NAME
+
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_SSL
+
+            - name: SEED_DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+                  key: POSTGRES_USER
+
+            - name: SEED_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.auth.admin.existingSecret | quote }}
+                  key: {{ .Values.database.auth.admin.passwordKey | quote }}
+
+            - name: SEEDS_DIR
+              value: /seeds
+
+          resources:
+            {{- toYaml .Values.initialization.seed.resources | nindent 12 }}
+
+          volumeMounts:
+            - name: seed-files
+              mountPath: /seeds
+              readOnly: true
+
+      volumes:
+        - name: seed-files
+          configMap:
+            name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-seed-files") }}
+            defaultMode: 0444
+{{- end }}

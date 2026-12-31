@@ -1,0 +1,115 @@
+{{- if and (eq .Values.lifecycle.stage "application") .Values.tests.applicationConnectivity.enabled }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "connectivity-test") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "connectivity-test") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 120
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  terminationGracePeriodSeconds: 10
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+  containers:
+    - name: application-connectivity
+      image: {{ .Values.images.backend.reference | quote }}
+      imagePullPolicy: {{ .Values.images.backend.pullPolicy }}
+
+      command:
+        - node
+        - -e
+
+      args:
+        - |
+          const assert = require('node:assert/strict');
+
+          const baseURL = process.env.TEST_BASE_URL;
+
+          async function check(path, validate) {
+              const response = await fetch(
+                  `${baseURL}${path}`,
+                  {
+                      signal: AbortSignal.timeout(10000),
+                      redirect: 'error'
+                  }
+              );
+
+              assert.equal(
+                  response.status,
+                  200,
+                  `${path}: expected HTTP 200`
+              );
+
+              await validate(response);
+
+              console.log(`PASS: ${path} - HTTP 200`);
+          }
+
+          async function main() {
+              console.log('===== TASKFLOW HELM CONNECTIVITY TEST =====');
+
+              await check('/', async (response) => {
+                  const body = await response.text();
+
+                  assert.match(
+                      response.headers.get('content-type') || '',
+                      /text\/html/i
+                  );
+
+                  assert.ok(body.trim().length > 0);
+              });
+
+              await check('/healthz', async (response) => {
+                  const body = await response.json();
+
+                  assert.equal(body.status, 'healthy');
+                  assert.equal(body.service, 'taskflow-frontend');
+              });
+
+              await check('/api/projects', async (response) => {
+                  const body = await response.json();
+
+                  assert.ok(
+                      body !== null && typeof body === 'object',
+                      'Expected a JSON response'
+                  );
+              });
+
+              console.log('PASS: Frontend availability verified');
+              console.log('PASS: Frontend health verified');
+              console.log('PASS: Application API response verified');
+              console.log('PASS: Application connectivity test completed');
+          }
+
+          main().catch((error) => {
+              console.error(`FAIL: ${error.message}`);
+              process.exitCode = 1;
+          });
+
+      env:
+        - name: TEST_BASE_URL
+          value: {{ printf "http://%s.%s.svc.%s:%v" (include "taskflow.resourceName" (dict "root" . "suffix" "frontend")) .Release.Namespace .Values.cluster.dns.domain .Values.frontend.service.port | quote }}
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+
+      resources:
+        {{- toYaml .Values.tests.applicationConnectivity.resources | nindent 8 }}
+{{- end }}

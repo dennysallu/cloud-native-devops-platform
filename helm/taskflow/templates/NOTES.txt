@@ -1,0 +1,68 @@
+TaskFlow - Cloud-Native DevOps Platform
+
+Release: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Chart version: {{ .Chart.Version }}
+Application version: {{ .Chart.AppVersion }}
+Lifecycle stage: {{ .Values.lifecycle.stage }}
+
+{{ if eq .Values.lifecycle.stage "foundation" }}
+PostgreSQL foundation resources have been submitted.
+
+Verify database readiness and persistent storage before
+continuing to the bootstrap stage.
+
+{{ else if eq .Values.lifecycle.stage "bootstrap" }}
+Database bootstrap Job:
+
+  {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-bootstrap") }}
+
+Verify successful Job completion before continuing to migration.
+
+{{ else if eq .Values.lifecycle.stage "migration" }}
+Database migration Job:
+
+  {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-migration") }}
+
+Verify successful Job completion before continuing.
+
+{{ else if eq .Values.lifecycle.stage "seed" }}
+Optional demonstration data Job:
+
+  {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-seed") }}
+
+Verify successful Job completion before enabling the application.
+
+{{ else if eq .Values.lifecycle.stage "application" }}
+Application resources have been submitted.
+
+Verify workload readiness:
+
+  kubectl -n {{ .Release.Namespace }} get pods,svc,pvc
+
+{{ if .Values.tests.applicationConnectivity.enabled }}
+Run the application connectivity test:
+
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+{{ else }}
+Application connectivity testing is disabled.
+{{ end }}
+
+Access the application using local port forwarding:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "taskflow.resourceName" (dict "root" . "suffix" "frontend") }} 18080:{{ .Values.frontend.service.port }}
+
+Open:
+
+  http://127.0.0.1:18080
+
+{{ end }}
+Database credentials are managed through external Kubernetes Secrets.
+
+PostgreSQL persistent volume claims are retained when the
+StatefulSet is deleted or scaled down.
+
+Do not delete the namespace or persistent volume claims
+unless permanent data removal is intended.
+
+Use the authenticated Kubernetes configuration for your cluster.

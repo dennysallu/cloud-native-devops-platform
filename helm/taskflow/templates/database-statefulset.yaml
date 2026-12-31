@@ -1,0 +1,153 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database") | nindent 4 }}
+spec:
+  serviceName: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-headless") }}
+  replicas: {{ .Values.database.replicaCount }}
+
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+
+  selector:
+    matchLabels:
+      {{- include "taskflow.componentSelectorLabels" (dict "root" . "component" "database") | nindent 6 }}
+
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/database-configmap.yaml") . | sha256sum | quote }}
+      labels:
+        {{- include "taskflow.componentLabels" (dict "root" . "component" "database") | nindent 8 }}
+
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: postgres
+          image: {{ .Values.images.database.reference | quote }}
+          imagePullPolicy: {{ .Values.images.database.pullPolicy }}
+
+          ports:
+            - name: postgresql
+              containerPort: {{ .Values.database.service.port }}
+              protocol: TCP
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          envFrom:
+            - configMapRef:
+                name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.auth.admin.existingSecret | quote }}
+                  key: {{ .Values.database.auth.admin.passwordKey | quote }}
+
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+
+          resources:
+            {{- toYaml .Values.database.resources | nindent 12 }}
+
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+                - -U
+                - postgres
+                - -d
+                - taskflow
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+                - -U
+                - postgres
+                - -d
+                - taskflow
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -h
+                - 127.0.0.1
+                - -U
+                - postgres
+                - -d
+                - taskflow
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+
+            - name: tmp
+              mountPath: /tmp
+
+            - name: postgres-runtime
+              mountPath: /var/run/postgresql
+
+            - name: shared-memory
+              mountPath: /dev/shm
+
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+
+        - name: postgres-runtime
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+
+        - name: shared-memory
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
+
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: {{ .Values.database.persistence.storageClassName | quote }}
+        resources:
+          requests:
+            storage: {{ .Values.database.persistence.size | quote }}

@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-headless") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database") | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "taskflow.componentSelectorLabels" (dict "root" . "component" "database") | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: {{ .Values.database.service.port }}
+      targetPort: postgresql
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database") | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "taskflow.componentSelectorLabels" (dict "root" . "component" "database") | nindent 4 }}
+  ports:
+    - name: postgresql
+      port: {{ .Values.database.service.port }}
+      targetPort: postgresql
+      protocol: TCP

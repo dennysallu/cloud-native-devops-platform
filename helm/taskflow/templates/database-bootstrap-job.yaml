@@ -1,0 +1,330 @@
+{{- if eq .Values.lifecycle.stage "bootstrap" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-bootstrap") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database-bootstrap") | nindent 4 }}
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+
+  template:
+    metadata:
+      labels:
+        {{- include "taskflow.componentLabels" (dict "root" . "component" "database-bootstrap") | nindent 8 }}
+
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+
+      initContainers:
+        - name: wait-for-postgresql
+          image: {{ .Values.images.database.reference | quote }}
+          imagePullPolicy: {{ .Values.images.database.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+                set -eu
+
+                case "$DB_SSL" in
+                    true)
+                        export PGSSLMODE=verify-full
+                        ;;
+                    false)
+                        export PGSSLMODE=disable
+                        ;;
+                    *)
+                        echo "ERROR: Invalid DB_SSL configuration"
+                        exit 1
+                        ;;
+                esac
+
+                echo "===== WAIT FOR POSTGRESQL ====="
+                echo "Database host: $PGHOST"
+                echo "Database port: $PGPORT"
+
+                ATTEMPT=1
+                MAX_ATTEMPTS=12
+
+                while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+
+                    echo "Connection attempt $ATTEMPT/$MAX_ATTEMPTS"
+
+                    if pg_isready -t 3; then
+
+                        echo "PASS: PostgreSQL accepting connections"
+                        echo "PASS: Database startup readiness verified"
+
+                        exit 0
+
+                    fi
+
+                    if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+
+                        echo "Retrying in 5 seconds..."
+                        sleep 5
+
+                    fi
+
+                    ATTEMPT=$((ATTEMPT + 1))
+
+                done
+
+                echo "ERROR: PostgreSQL unavailable after bounded retries"
+                exit 1
+          env:
+            - name: PGHOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_HOST"
+            - name: PGPORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_PORT"
+            - name: PGDATABASE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_NAME"
+            - name: PGUSER
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+                  key: "POSTGRES_USER"
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: "DB_SSL"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            {{- toYaml .Values.initialization.waitForDatabase.resources | nindent 12 }}
+
+      containers:
+        - name: bootstrap
+          image: {{ .Values.images.database.reference | quote }}
+          imagePullPolicy: {{ .Values.images.database.pullPolicy }}
+
+          command:
+            - /bin/bash
+            - -ec
+
+          args:
+            - |
+              set -Eeuo pipefail
+
+              echo "===== EXECUTE EXISTING BOOTSTRAP ====="
+
+              /bin/bash /bootstrap/bootstrap.sh
+
+              echo "===== VERIFY APPLICATION DATABASE ROLE ====="
+
+              case "$DB_SSL" in
+                  true)
+                      export PGSSLMODE=verify-full
+                      ;;
+                  false)
+                      export PGSSLMODE=disable
+                      ;;
+                  *)
+                      echo "Invalid DB_SSL configuration"
+                      exit 1
+                      ;;
+              esac
+
+              export PGCONNECT_TIMEOUT=5
+
+              app_psql() {
+                  PGPASSWORD="$TASKFLOW_APP_PASSWORD" psql \
+                      -X -w \
+                      -h "$DB_HOST" \
+                      -p "$DB_PORT" \
+                      -U "$DB_USER" \
+                      -d "$DB_NAME" \
+                      -v ON_ERROR_STOP=1 \
+                      "$@"
+              }
+
+              test "$(app_psql -Atc 'SELECT current_user;')" \
+                  = "$DB_USER"
+
+              app_psql -c "
+                  SELECT current_database(), current_user;
+              "
+
+              echo "PASS: Application credentials authenticated"
+
+              ROLE_VALID="$(app_psql -Atc "
+                  SELECT
+                      rolcanlogin AND
+                      NOT rolsuper AND
+                      NOT rolcreatedb AND
+                      NOT rolcreaterole AND
+                      NOT rolreplication AND
+                      NOT rolbypassrls AND
+                      NOT rolinherit
+                  FROM pg_roles
+                  WHERE rolname = current_user;
+              ")"
+
+              test "$ROLE_VALID" = "t"
+
+              echo "PASS: Restricted application role attributes verified"
+
+              PRIVILEGES_VALID="$(app_psql -Atc "
+                  SELECT
+                      has_database_privilege(
+                          current_user, current_database(), 'CONNECT'
+                      )
+                      AND NOT has_database_privilege(
+                          current_user, current_database(), 'CREATE'
+                      )
+                      AND NOT has_database_privilege(
+                          current_user, current_database(), 'TEMP'
+                      )
+                      AND has_schema_privilege(
+                          current_user, 'public', 'USAGE'
+                      )
+                      AND NOT has_schema_privilege(
+                          current_user, 'public', 'CREATE'
+                      );
+              ")"
+
+              test "$PRIVILEGES_VALID" = "t"
+
+              echo "PASS: Least-privilege database access verified"
+
+              echo "===== CONTROLLED PRIVILEGE REJECTION TEST ====="
+
+              if app_psql -c "
+                  BEGIN;
+                  CREATE TABLE public.taskflow_bootstrap_permission_test (
+                      id integer
+                  );
+                  ROLLBACK;
+              " > /tmp/permission-test.log 2>&1; then
+
+                  echo "FAIL: Application role unexpectedly allowed to create tables"
+                  exit 1
+
+              fi
+
+              grep -F "permission denied for schema public" \
+                  /tmp/permission-test.log
+
+              echo "PASS: Unauthorized table creation rejected"
+
+              echo "===== BOOTSTRAP ACCEPTANCE ====="
+
+              echo "PASS: Application database role configured"
+              echo "PASS: Application authentication verified"
+              echo "PASS: Restricted database privileges enforced"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          env:
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_HOST
+
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_PORT
+
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_NAME
+
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_USER
+
+            - name: DB_SSL
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "backend-config") }}
+                  key: DB_SSL
+
+            - name: BOOTSTRAP_DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+                  key: POSTGRES_USER
+
+            - name: BOOTSTRAP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.auth.admin.existingSecret | quote }}
+                  key: {{ .Values.database.auth.admin.passwordKey | quote }}
+
+            - name: TASKFLOW_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.auth.application.existingSecret | quote }}
+                  key: {{ .Values.database.auth.application.passwordKey | quote }}
+
+            - name: PGCONNECT_TIMEOUT
+              value: "5"
+
+          resources:
+            {{- toYaml .Values.initialization.bootstrap.resources | nindent 12 }}
+
+          volumeMounts:
+            - name: bootstrap-files
+              mountPath: /bootstrap
+              readOnly: true
+
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: bootstrap-files
+          configMap:
+            name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "db-bootstrap-files") }}
+            defaultMode: 0444
+
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+{{- end }}

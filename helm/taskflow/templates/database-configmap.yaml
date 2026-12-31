@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "taskflow.resourceName" (dict "root" . "suffix" "database-config") }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "taskflow.componentLabels" (dict "root" . "component" "database") | nindent 4 }}
+data:
+  POSTGRES_DB: "taskflow"
+  POSTGRES_USER: "postgres"
+  POSTGRES_INITDB_ARGS: "--auth-local=scram-sha-256 --auth-host=scram-sha-256"
+  POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
