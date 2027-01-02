@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 6 - Helm Application Packaging
+**Latest Milestone:** Phase 7 - GitOps Continuous Delivery
 
-**Next Phase:** Phase 7 - GitOps Continuous Delivery
+**Next Phase:** Phase 8 - Observability
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -139,6 +139,24 @@ observability and reliability.
 - Automated Helm chart validation through GitHub Actions.
 - Helm validation dependency gating for GHCR image publishing.
 - Helm architecture documentation and operational runbook.
+
+### GitOps Continuous Delivery
+
+- Version-pinned Argo CD installation using the official Helm chart.
+- Chart checksum and provenance signature verification.
+- Resource-conscious Argo CD control-plane configuration.
+- Secure dashboard access through port forwarding and SSH tunneling.
+- Declarative Application and restricted AppProject configuration.
+- Independent GitOps namespace, database credentials and storage.
+- Reusable Helm-based Kubernetes manifest generation.
+- Controlled database initialization and resource pruning.
+- Automated Git-driven application synchronization.
+- Automated self-healing and configuration drift correction.
+- Git-driven configuration rollback with data preservation.
+- Verified AppProject destination namespace enforcement.
+- Repeatable application bootstrap automation.
+- GitHub Actions Helm and GitOps configuration validation.
+- Architecture, implementation and operational documentation.
 
 ## Application Preview
 
@@ -290,6 +308,55 @@ of Helm release ownership.
 
 [View the Helm Architecture](docs/architecture/helm-architecture.md)
 
+### GitOps Continuous Delivery
+
+~~~mermaid
+flowchart TD
+    A["GitHub Repository - main"] --> B["Argo CD Application Controller"]
+    A --> C["GitHub Actions CI"]
+    C --> D["Helm and GitOps Validation"]
+    C --> E["Container Security and Publishing"]
+
+    B --> F["Argo CD Repository Server"]
+    F --> G["TaskFlow Helm Chart"]
+    F --> H["KodeBox Environment Values"]
+
+    G --> I["Rendered Kubernetes Manifests"]
+    H --> I
+
+    I --> B
+    J["Restricted AppProject"] --> B
+
+    B --> K["TaskFlow GitOps Namespace"]
+    K --> L["Frontend Deployment"]
+    K --> M["Backend Deployment"]
+    K --> N["PostgreSQL StatefulSet"]
+
+    L --> M
+    M --> N
+    N --> O["Persistent Volume Claim"]
+    P["Externally Provisioned Secrets"] --> M
+    P --> N
+~~~
+
+Argo CD continuously reconciles the TaskFlow application
+against the desired configuration stored in Git.
+
+The GitOps deployment uses the existing TaskFlow Helm
+chart with a dedicated environment values file.
+
+The application runs in an independent namespace with
+separate database credentials and persistent storage.
+
+Automated synchronization and self-healing are enabled.
+Automated pruning remains disabled to require explicit
+review of resource deletion operations.
+
+GitHub Actions validates the GitOps configuration,
+while Argo CD independently manages application delivery.
+
+[View the GitOps architecture](docs/architecture/gitops-architecture.md)
+
 ## Continuous Integration Pipeline
 
 ~~~mermaid
@@ -298,7 +365,7 @@ flowchart TD
 
     B --> C["Frontend Audit, Tests and Build"]
     B --> D["Backend Audit and Integration Tests"]
-    B --> HV["Helm Installation and Chart Validation"]
+    B --> HV["Helm Installation, Chart and GitOps Validation"]
 
     C --> E["Docker Build Matrix"]
     D --> E
@@ -337,12 +404,12 @@ the affected image from passing its security gate.
 Only a successful main-branch push can publish the
 previously scanned and approved images.
 
-The Helm validation job runs after secret scanning
-and independently of the application CI jobs.
+The Helm and GitOps validation job runs after secret
+scanning and independently of the application CI jobs.
 
-Successful Helm chart validation is required alongside
-Docker build and security validation before image
-publication.
+Successful Helm and GitOps configuration validation
+is required alongside Docker build and security
+validation before image publication.
 
 Pull requests and manually dispatched workflows
 perform validation without publishing images.
@@ -355,13 +422,18 @@ Repository-managed Kubernetes and Helm deployment
 automation have been implemented separately from
 the CI pipeline.
 
-The Helm CI job verifies installation integrity,
-chart configuration, database assets, template
-rendering and chart packaging without requiring
-Kubernetes credentials.
+The Helm and GitOps CI job verifies Helm installation
+integrity, chart configuration, database assets,
+template rendering, chart packaging, declarative
+GitOps configuration and rendered resource inventory
+without requiring Kubernetes credentials.
 
-Automatic CI-triggered deployment and GitOps
-continuous delivery are not yet implemented.
+Argo CD provides automated Git-driven continuous
+delivery independently of the CI pipeline.
+
+CI does not directly deploy application workloads.
+Successful CI completion is not yet an enforced
+prerequisite for Argo CD synchronization.
 
 [View CI workflow executions](https://github.com/dennysallu/cloud-native-devops-platform/actions)
 
@@ -389,8 +461,8 @@ continuous delivery are not yet implemented.
 | Managed Cloud Kubernetes | Amazon EKS | Planned |
 | Application Packaging | Helm | Implemented |
 | Continuous Integration | GitHub Actions, Docker Buildx | Implemented |
-| Continuous Delivery | GitHub Actions, Argo CD | Planned |
-| GitOps | Argo CD | Planned |
+| Continuous Delivery | Argo CD | Implemented |
+| GitOps | Argo CD | Implemented |
 | Progressive Delivery | Argo Rollouts | Planned |
 | Secret Scanning | Gitleaks | Implemented |
 | Dependency Security | npm audit | Implemented |
@@ -662,6 +734,55 @@ See the [Helm Implementation and Validation](docs/implementation/helm-packaging.
 document for detailed results, implementation history
 and operational limitations.
 
+## GitOps Continuous Delivery Validation
+
+The GitOps implementation was validated against the
+existing K3s laboratory cluster.
+
+| Validation activity | Result |
+| --- | --- |
+| Version-pinned Argo CD installation | Passed |
+| Chart checksum and provenance verification | Passed |
+| Argo CD control-plane readiness | Passed |
+| Authenticated dashboard access | Passed |
+| Declarative Application onboarding | Passed |
+| Controlled database initialization | Passed |
+| Application workload readiness | Passed |
+| End-to-end application connectivity | Passed |
+| Application functional validation | Passed |
+| Automated Git-driven synchronization | Passed |
+| Automated frontend scaling | Passed |
+| Self-healing and drift correction | Passed |
+| Git-driven configuration rollback | Passed |
+| Persistent storage and data preservation | Passed |
+| AppProject destination restriction | Passed |
+| Non-destructive bootstrap repeat execution | Passed |
+| GitHub Actions GitOps validation | Passed |
+
+### Argo CD Application Deployment
+
+![Argo CD application deployment](docs/screenshots/07-gitops-continuous-delivery/09-gitops-complete-application-deployment.png)
+
+### Automated Continuous Delivery
+
+![Git-driven frontend scaling](docs/screenshots/07-gitops-continuous-delivery/14-gitops-automated-synchronization-and-frontend-scaling.png)
+
+### Automated Self-Healing
+
+![Argo CD self-healing and drift correction](docs/screenshots/07-gitops-continuous-delivery/15-gitops-automated-self-healing-and-drift-correction.png)
+
+### Git-Driven Rollback
+
+![GitOps rollback and data preservation](docs/screenshots/07-gitops-continuous-delivery/16-gitops-automated-rollback-and-data-preservation.png)
+
+### GitOps Continuous Integration
+
+![GitHub Actions GitOps validation](docs/screenshots/07-gitops-continuous-delivery/19-gitops-github-actions-ci-validation.png)
+
+[View all 19 Phase 7 verification screenshots](docs/screenshots/07-gitops-continuous-delivery/)
+
+[View the GitOps implementation documentation](docs/implementation/gitops-continuous-delivery.md)
+
 ## Quick Start
 
 ### Docker Compose
@@ -863,11 +984,55 @@ raw Kubernetes or Docker Compose deployments.
 See the [TaskFlow Helm Chart README](helm/taskflow/README.md)
 for configuration options and chart-specific guidance.
 
+### GitOps
+
+The GitOps deployment requires a running K3s cluster,
+the approved Helm installation and a configured
+Argo CD control plane.
+
+Refer to the [GitOps operational runbook](docs/runbooks/gitops-continuous-delivery.md)
+for installation, administrative access, fresh
+application onboarding and database initialization.
+
+Validate the repository-managed GitOps configuration:
+
+~~~bash
+./scripts/ci/validate-gitops.sh
+~~~
+
+Preview application bootstrap operations:
+
+~~~bash
+./scripts/gitops/bootstrap-taskflow.sh --plan
+~~~
+
+For an existing healthy deployment, inspect the
+application status using authenticated Kubernetes access:
+
+~~~bash
+K=(sudo /usr/local/bin/k3s kubectl --kubeconfig /etc/rancher/k3s/k3s.yaml)
+
+"${K[@]}" -n argocd get application taskflow-gitops
+
+"${K[@]}" -n taskflow-gitops get deployments,statefulsets,pods,pvc
+~~~
+
+The current desired configuration represents an
+initialized application-stage deployment.
+
+Fresh onboarding requires controlled foundation,
+bootstrap, migration and optional seed stages before
+application deployment and automated synchronization.
+
+Do not revert the shared main branch to an earlier
+initialization stage while an existing application
+is managed by Argo CD.
+
 ## Repository Structure
 
 | Directory | Purpose |
 | --- | --- |
-| .github/workflows/ | CI/CD workflow definitions |
+| .github/workflows/ | Continuous integration workflow definitions |
 | app/frontend/ | React frontend and Nginx configuration |
 | app/backend/ | Node.js backend and REST APIs |
 | app/database/ | Hardened PostgreSQL image, bootstrap, migrations and seeds |
@@ -875,13 +1040,14 @@ for configuration options and chart-specific guidance.
 | infrastructure/ | Infrastructure as Code |
 | kubernetes/ | K3s configuration, approved release lock and Kubernetes manifests |
 | helm/ | TaskFlow Helm chart and approved tooling references |
-| gitops/ | GitOps deployment configurations |
+| gitops/ | Argo CD installation, AppProject, Application and environment configurations |
 | observability/ | Monitoring, logging and tracing |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
-| scripts/ci/ | CI, security scanning, SBOM, publishing and signing automation |
+| scripts/ci/ | CI, security, SBOM, publishing, signing, Helm and GitOps validation |
 | scripts/kubernetes/ | K3s provisioning, credential management, deployment and verification |
 | scripts/helm/ | Secure Helm installation, credential provisioning, deployment and verification |
+| scripts/gitops/ | Declarative application bootstrap automation |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -896,7 +1062,7 @@ during their respective implementation phases.
 - [x] Phase 4: Container security and supply chain security
 - [x] Phase 5: Kubernetes deployment
 - [x] Phase 6: Helm application packaging
-- [ ] Phase 7: GitOps continuous delivery
+- [x] Phase 7: GitOps continuous delivery
 - [ ] Phase 8: Observability
 - [ ] Phase 9: Progressive delivery and scalability
 - [ ] Phase 10: Reliability and recovery testing
@@ -962,6 +1128,14 @@ The current implementation includes:
 - External database Secret provisioning safeguards.
 - Helm persistent storage retention and controlled release lifecycle.
 - Automated Helm chart validation and image publishing dependency gating.
+- Version-pinned Argo CD chart installation and provenance verification.
+- Loopback-only administrative access through SSH tunneling.
+- Initial Argo CD administrator password rotation.
+- Restricted GitOps AppProject source, destination and resource permissions.
+- Independent GitOps application namespace and database credentials.
+- Automated GitOps self-healing and configuration drift correction.
+- Explicit approval of resource pruning operations.
+- Static GitOps configuration validation through GitHub Actions.
 
 The platform remains a controlled lab implementation.
 
@@ -1003,9 +1177,12 @@ Kubernetes automation remains untested.
 Fresh Helm deployment automation with demonstration
 data has been verified against the existing K3s cluster.
 
-Controlled Helm upgrades and configuration rollback
-have been verified. Automated upgrades and continuous
-drift reconciliation remain unimplemented.
+Controlled standalone Helm upgrades and configuration
+rollback have been verified.
+
+Automated synchronization and continuous drift
+reconciliation are implemented for the separate
+Argo CD-managed GitOps deployment.
 
 Helm rollback does not reverse database schema
 migrations.
@@ -1031,8 +1208,43 @@ Comprehensive Helm-specific negative network tests,
 CRUD regression and load testing remain outside
 the verified Phase 6 scope.
 
+The GitOps deployment uses automated synchronization
+and self-healing with automated pruning disabled.
+
+Argo CD tracks the main branch directly and may
+reconcile changes before GitHub Actions completes.
+
 Required pull request status checks and branch
 protection are not yet configured.
+
+The Argo CD AppProject restricts application sources,
+destinations and permitted resource types, but does
+not provide a complete multi-tenant security boundary.
+
+Argo CD retains chart-provided control-plane RBAC.
+Production SSO, custom administrative RBAC and
+publicly trusted TLS are not yet implemented.
+
+Argo CD control-plane images use version tags rather
+than immutable image digests.
+
+Independent confirmation of the Argo CD chart
+signing-key fingerprint remains recommended.
+
+Repeat execution of GitOps bootstrap automation
+has been verified against the existing deployment.
+Fresh-environment bootstrap execution has not been
+independently tested.
+
+Git-driven configuration rollback preserves application
+data but does not automatically reverse database
+migrations or restore database contents.
+
+GitOps-specific database backup and restoration
+testing remains future work.
+
+Centralized metrics, logging, dashboards and alerting
+are planned for the observability phase.
 
 See the [Security Architecture](docs/architecture/security-architecture.md)
 for container and supply chain security controls.
@@ -1040,6 +1252,10 @@ for container and supply chain security controls.
 See the [Kubernetes Architecture](docs/architecture/kubernetes-architecture.md)
 for Kubernetes workload security, network isolation,
 persistent storage and architectural boundaries.
+
+See the [GitOps Architecture](docs/architecture/gitops-architecture.md)
+for continuous delivery, synchronization, security
+boundaries and current GitOps limitations.
 
 ## Documentation
 
@@ -1125,6 +1341,16 @@ workload security and operational procedures.
 Refer to the Phase 6 documentation for Helm chart
 packaging, release lifecycle management, deployment
 automation and CI validation.
+
+### Phase 7 - GitOps Continuous Delivery
+
+- [GitOps architecture](docs/architecture/gitops-architecture.md)
+- [GitOps implementation](docs/implementation/gitops-continuous-delivery.md)
+- [GitOps operational runbook](docs/runbooks/gitops-continuous-delivery.md)
+- [GitOps configuration](gitops/)
+- [GitOps bootstrap automation](scripts/gitops/bootstrap-taskflow.sh)
+- [GitOps CI validation](scripts/ci/validate-gitops.sh)
+- [Phase 7 verification screenshots](docs/screenshots/07-gitops-continuous-delivery/)
 
 ## Author
 
