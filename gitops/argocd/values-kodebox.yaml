@@ -1,0 +1,99 @@
+# Resource-conscious, non-HA Argo CD installation.
+# Target environment: single-node KodeBox K3s cluster.
+
+global:
+  image:
+    tag: v3.6.7
+
+configs:
+  cm:
+    admin.enabled: "true"
+    resource.trackingMethod: annotation
+
+  params:
+    server.insecure: false
+
+controller:
+  replicas: 1
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+server:
+  enabled: true
+  replicas: 1
+
+  autoscaling:
+    enabled: false
+
+  service:
+    type: ClusterIP
+
+  ingress:
+    enabled: false
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+repoServer:
+  replicas: 1
+
+  autoscaling:
+    enabled: false
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+redis:
+  enabled: true
+
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+redis-ha:
+  enabled: false
+
+redisSecretInit:
+  enabled: true
+
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+dex:
+  enabled: false
+
+# Retain the chart-managed Deployment without running
+# ApplicationSet controller Pods in the laboratory.
+applicationSet:
+  replicas: 0
+
+notifications:
+  enabled: false
+
+commitServer:
+  enabled: false
