@@ -10,7 +10,7 @@ backend:
   replicaCount: 1
 
 frontend:
-  replicaCount: 2
+  replicaCount: 1
 
 initialization:
   demoSeed:
