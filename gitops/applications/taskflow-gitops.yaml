@@ -22,9 +22,15 @@ spec:
 
   revisionHistoryLimit: 5
 
-  # Initial database lifecycle transitions require
-  # controlled manual synchronization.
+  # Database initialization is complete.
+  # Automatically reconcile Git changes and live configuration drift.
+  # Resource pruning remains subject to manual approval.
   syncPolicy:
+    automated:
+      enabled: true
+      prune: false
+      selfHeal: true
+      allowEmpty: false
     syncOptions:
       - CreateNamespace=false
       - FailOnSharedResource=true
