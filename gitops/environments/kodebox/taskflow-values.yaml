@@ -4,7 +4,7 @@
 # lifecycle transitions before application deployment.
 
 lifecycle:
-  stage: seed
+  stage: application
 
 backend:
   replicaCount: 1
