@@ -9,9 +9,9 @@ delivery lifecycle.
 
 **Status:** In Progress
 
-**Latest Milestone:** Phase 7 - GitOps Continuous Delivery
+**Latest Milestone:** Phase 8 - Observability
 
-**Next Phase:** Phase 8 - Observability
+**Next Phase:** Phase 9 - Progressive Delivery and Scalability
 
 The platform is being implemented incrementally,
 starting with a reproducible local development
@@ -157,6 +157,21 @@ observability and reliability.
 - Repeatable application bootstrap automation.
 - GitHub Actions Helm and GitOps configuration validation.
 - Architecture, implementation and operational documentation.
+
+### Observability
+
+- Version-pinned, checksum-verified kube-prometheus-stack installation.
+- Resource-optimized Prometheus, Grafana, Alertmanager and infrastructure exporters.
+- Persistent Prometheus and Grafana storage with private administrative access.
+- TaskFlow metrics discovery through a declarative ServiceMonitor.
+- GitOps-managed, narrowly scoped monitoring ingress NetworkPolicy.
+- Prometheus query validation with controlled application traffic.
+- Grafana application dashboard provisioned as code.
+- Three application alert rules and synthetic firing, delivery and resolution verification.
+- Grafana memory-limit diagnosis and successful in-place Helm remediation.
+- Single-node capacity recovery by parking duplicate application workloads without deleting storage.
+- Repeatable deployment, credential preservation and operational verification automation.
+- Architecture, implementation, runbook and troubleshooting documentation.
 
 ## Application Preview
 
@@ -357,6 +372,27 @@ while Argo CD independently manages application delivery.
 
 [View the GitOps architecture](docs/architecture/gitops-architecture.md)
 
+### Observability
+
+~~~mermaid
+flowchart LR
+    Git["GitHub repository"] --> Argo["Argo CD"]
+    Git --> Automation["Monitoring deployment automation"]
+    Argo --> TaskFlow["TaskFlow GitOps backend"]
+    Automation --> Operator["Prometheus Operator"]
+    Operator --> Prometheus["Prometheus"]
+    Infrastructure["Kubernetes / node metrics"] --> Prometheus
+    Prometheus -->|"Scrape /metrics"| TaskFlow
+    Grafana["Grafana"] -->|"PromQL"| Prometheus
+    Prometheus -->|"Alerts"| Alertmanager["Alertmanager"]
+~~~
+
+The application is managed by Argo CD, including its monitoring ingress
+policy. The monitoring stack and custom monitoring resources are operated
+through repository-managed automation.
+
+[View the observability architecture](docs/architecture/observability-architecture.md)
+
 ## Continuous Integration Pipeline
 
 ~~~mermaid
@@ -470,7 +506,7 @@ prerequisite for Argo CD synchronization.
 | Software Bill of Materials | CycloneDX, Trivy, ORAS | Implemented |
 | Container Image Signing | Cosign, Sigstore, GitHub Actions OIDC | Implemented |
 | Kubernetes Policy Enforcement | Kyverno | Planned |
-| Monitoring | Prometheus, Grafana | Planned |
+| Monitoring and Alerting | kube-prometheus-stack, Prometheus, Grafana, Alertmanager, kube-state-metrics, Node Exporter | Implemented |
 | Logging | Loki | Planned |
 | Distributed Tracing | OpenTelemetry, Tempo | Planned |
 | Performance Testing | k6 | Planned |
@@ -783,7 +819,72 @@ existing K3s laboratory cluster.
 
 [View the GitOps implementation documentation](docs/implementation/gitops-continuous-delivery.md)
 
+## Observability Validation
+
+Phase 8 was validated on the existing single-node K3s lab using
+kube-prometheus-stack 97.3.1 (Prometheus Operator v0.96.0).
+The active reference workload is the Argo CD-managed TaskFlow application.
+
+| Validation activity | Observed result |
+| --- | --- |
+| Monitoring chart integrity and Helm lint | Passed |
+| Grafana resource-limit remediation | 3/3 containers ready; zero restarts in replacement pod at verification |
+| Prometheus scrape targets | 14/14 UP; 0 DOWN |
+| TaskFlow metric discovery | Custom application metrics available |
+| Controlled API traffic | 300/300 successful requests; 0 failures |
+| API p95 backend latency | 23.83 ms (histogram estimate) |
+| Additional dashboard verification traffic | 180/180 successful requests |
+| Application alert evaluation | 3/3 rules healthy and inactive |
+| Synthetic alert delivery and resolution | Verified in Prometheus and Alertmanager |
+| Deployment repeatability | Helm revision, Grafana Secret and PVC identities preserved |
+| Automated functional verification | Passed |
+
+These are controlled lab observations rather than production throughput
+or availability guarantees. Alertmanager received and resolved the
+synthetic test alert; external notifications were not configured.
+
+### TaskFlow Application Observability
+
+![TaskFlow application observability dashboard](docs/screenshots/08-observability/14-grafana-taskflow-application-observability-dashboard.png)
+
+The dashboard displays API request rate, p95 backend latency, 5xx errors,
+in-flight requests and scrape availability using Prometheus metrics.
+
+### Resource Optimization and Operational Recovery
+
+The initial Grafana memory limits caused recurring sidecar failures.
+The monitoring profile was corrected and Helm revision 3 deployed
+successfully. A later control-plane readiness failure was investigated
+and redundant historical application workloads were parked.
+
+| Diagnostic metric | Before | After |
+| --- | ---: | ---: |
+| One-minute host load average | 13.48 | 1.17 |
+| Available host memory | 536 MiB | 841 MiB |
+| Active TaskFlow containers/pods across deployments | 14 | 3 |
+
+The comparison reflects point-in-time lab measurements. Application
+database PVCs remained Bound, and the active GitOps application returned
+a Synced and Healthy status during post-optimization verification.
+
+![Post-optimization control-plane recovery](docs/screenshots/08-observability/20-kodebox-control-plane-recovery-verification.png)
+
+### Automated Monitoring Verification
+
+![Observability functional verification](docs/screenshots/08-observability/22-observability-functional-verification-automation.png)
+
+- [View all 23 Phase 8 verification screenshots](docs/screenshots/08-observability/)
+- [View the observability implementation](docs/implementation/observability-implementation.md)
+- [View the Grafana incident report](docs/troubleshooting/grafana-memory-limit-and-rollout.md)
+- [View the KodeBox resource saturation incident report](docs/troubleshooting/kodebox-control-plane-resource-saturation.md)
+
 ## Quick Start
+
+The GitOps TaskFlow deployment is the active lab reference instance.
+The earlier Compose, standalone Kubernetes and Helm deployments are
+retained for learning and recovery exercises but parked to conserve
+resources. Do not launch all deployment modes simultaneously on the
+constrained KodeBox host.
 
 ### Docker Compose
 
@@ -1028,6 +1129,24 @@ Do not revert the shared main branch to an earlier
 initialization stage while an existing application
 is managed by Argo CD.
 
+### Observability
+
+On the KodeBox host, with the existing K3s cluster and TaskFlow GitOps
+application ready:
+
+~~~bash
+./scripts/observability/deploy-monitoring.sh --plan
+./scripts/observability/deploy-monitoring.sh --apply
+./scripts/observability/verify-monitoring.sh
+~~~
+
+The deployment automation checks the pinned chart and approved values,
+preserves matching existing release state and protects Grafana credentials.
+Monitoring access remains private.
+
+See the [Observability Operations Runbook](docs/runbooks/observability-operations.md)
+for prerequisites, access, troubleshooting and safe lifecycle management.
+
 ## Repository Structure
 
 | Directory | Purpose |
@@ -1041,13 +1160,14 @@ is managed by Argo CD.
 | kubernetes/ | K3s configuration, approved release lock and Kubernetes manifests |
 | helm/ | TaskFlow Helm chart and approved tooling references |
 | gitops/ | Argo CD installation, AppProject, Application and environment configurations |
-| observability/ | Monitoring, logging and tracing |
+| observability/ | Monitoring stack configuration, ServiceMonitor, dashboards and alert rules |
 | security/ | Security policies and configurations |
 | scripts/ | Automation and operational scripts |
 | scripts/ci/ | CI, security, SBOM, publishing, signing, Helm and GitOps validation |
 | scripts/kubernetes/ | K3s provisioning, credential management, deployment and verification |
 | scripts/helm/ | Secure Helm installation, credential provisioning, deployment and verification |
 | scripts/gitops/ | Declarative application bootstrap automation |
+| scripts/observability/ | Grafana credential provisioning, monitoring deployment and verification |
 | tests/ | Platform-level automated tests |
 | docs/ | Technical documentation and evidence |
 
@@ -1063,7 +1183,7 @@ during their respective implementation phases.
 - [x] Phase 5: Kubernetes deployment
 - [x] Phase 6: Helm application packaging
 - [x] Phase 7: GitOps continuous delivery
-- [ ] Phase 8: Observability
+- [x] Phase 8: Observability
 - [ ] Phase 9: Progressive delivery and scalability
 - [ ] Phase 10: Reliability and recovery testing
 - [ ] Phase 11: AWS infrastructure integration
@@ -1136,6 +1256,10 @@ The current implementation includes:
 - Automated GitOps self-healing and configuration drift correction.
 - Explicit approval of resource pruning operations.
 - Static GitOps configuration validation through GitHub Actions.
+- Monitoring chart version and checksum locks.
+- Grafana credentials managed outside Git with Secrets encryption at rest.
+- ClusterIP-only monitoring services and private operator access.
+- Scoped Prometheus ingress policy for the GitOps backend.
 
 The platform remains a controlled lab implementation.
 
@@ -1243,8 +1367,30 @@ migrations or restore database contents.
 GitOps-specific database backup and restoration
 testing remains future work.
 
-Centralized metrics, logging, dashboards and alerting
-are planned for the observability phase.
+Centralized metrics, dashboards and application alert evaluation
+are implemented. Prometheus-to-Alertmanager synthetic alert delivery
+and resolution are verified. The default null receiver does not provide
+external notifications. Centralized logs and distributed tracing remain
+future work.
+
+The monitoring namespace uses privileged Pod Security enforcement
+with restricted audit and warning profiles to accommodate monitoring
+workload requirements. The TaskFlow namespace retains restricted
+enforcement and default-deny network isolation. The Node Exporter
+requires host access; Grafana uses a volume-permissions initializer.
+
+Monitoring uses single replicas and local-path PVCs. Node failure can
+affect application and monitoring availability together. Fresh-cluster
+execution of the combined observability automation, monitoring storage
+restoration and external alert routes have not been independently
+validated. Monitoring infrastructure is managed via operational scripts,
+not by a separate Argo CD Application.
+
+The KodeBox lab runs the GitOps reference workload and observability
+stack; older application deployments are parked to fit available
+capacity. Retained PVC bindings do not constitute a tested backup.
+A later AWS/EKS migration will require capacity, storage, access and
+security reassessment.
 
 See the [Security Architecture](docs/architecture/security-architecture.md)
 for container and supply chain security controls.
@@ -1351,6 +1497,17 @@ automation and CI validation.
 - [GitOps bootstrap automation](scripts/gitops/bootstrap-taskflow.sh)
 - [GitOps CI validation](scripts/ci/validate-gitops.sh)
 - [Phase 7 verification screenshots](docs/screenshots/07-gitops-continuous-delivery/)
+
+### Phase 8 - Observability
+
+- [Observability architecture](docs/architecture/observability-architecture.md)
+- [Observability implementation and validation](docs/implementation/observability-implementation.md)
+- [Observability operational runbook](docs/runbooks/observability-operations.md)
+- [Grafana memory-limit and Helm rollout incident](docs/troubleshooting/grafana-memory-limit-and-rollout.md)
+- [KodeBox control-plane resource saturation incident](docs/troubleshooting/kodebox-control-plane-resource-saturation.md)
+- [Monitoring configuration](observability/)
+- [Monitoring automation](scripts/observability/)
+- [Phase 8 verification screenshots](docs/screenshots/08-observability/)
 
 ## Author
 
