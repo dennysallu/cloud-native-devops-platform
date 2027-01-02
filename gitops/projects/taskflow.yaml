@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: taskflow
+  namespace: argocd
+spec:
+  description: Restricted GitOps project for TaskFlow on KodeBox
+
+  sourceRepos:
+    - https://github.com/dennysallu/cloud-native-devops-platform.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: taskflow-gitops
+
+  # TaskFlow must not manage cluster-scoped resources.
+  clusterResourceWhitelist: []
+
+  # Permit only the namespaced resource types required
+  # by the TaskFlow Helm lifecycle.
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+
+    - group: ""
+      kind: Service
+
+    - group: apps
+      kind: Deployment
+
+    - group: apps
+      kind: StatefulSet
+
+    - group: batch
+      kind: Job
+
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+
+  orphanedResources:
+    warn: true

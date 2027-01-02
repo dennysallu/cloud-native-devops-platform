@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: taskflow-gitops
+  namespace: argocd
+spec:
+  project: taskflow
+
+  source:
+    repoURL: https://github.com/dennysallu/cloud-native-devops-platform.git
+    targetRevision: main
+    path: helm/taskflow
+
+    helm:
+      releaseName: taskflow-gitops
+      valueFiles:
+        - ../../gitops/environments/kodebox/taskflow-values.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: taskflow-gitops
+
+  revisionHistoryLimit: 5
+
+  # Initial database lifecycle transitions require
+  # controlled manual synchronization.
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
+      - FailOnSharedResource=true
+      - PruneLast=true

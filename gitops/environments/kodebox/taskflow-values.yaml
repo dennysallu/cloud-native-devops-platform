@@ -1,0 +1,23 @@
+# Git-managed TaskFlow desired state for the KodeBox environment.
+#
+# Database initialization is performed through controlled
+# lifecycle transitions before application deployment.
+
+lifecycle:
+  stage: foundation
+
+backend:
+  replicaCount: 1
+
+frontend:
+  replicaCount: 1
+
+initialization:
+  demoSeed:
+    enabled: true
+
+# Argo CD renders Helm manifests but does not execute
+# the traditional Helm test lifecycle.
+tests:
+  applicationConnectivity:
+    enabled: false
