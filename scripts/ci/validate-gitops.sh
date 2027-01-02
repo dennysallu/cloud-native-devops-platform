@@ -256,7 +256,7 @@ expected = {
     "Service": 4,
     "Deployment": 2,
     "StatefulSet": 1,
-    "NetworkPolicy": 6,
+    "NetworkPolicy": 7,
 }
 
 if dict(counts) != expected:

@@ -368,7 +368,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "dns"
+        "dns",
+        "monitoring"
       ],
       "properties": {
         "dns": {
@@ -384,6 +385,27 @@
             },
             "podSelector": {
               "$ref": "#/definitions/labelSelector"
+            }
+          }
+        },
+        "monitoring": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "namespace",
+            "podSelector"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "namespace": {
+              "$ref": "#/definitions/dnsLabel"
+            },
+            "podSelector": {
+              "$ref": "#/definitions/labelSelector",
+              "minProperties": 1
             }
           }
         }

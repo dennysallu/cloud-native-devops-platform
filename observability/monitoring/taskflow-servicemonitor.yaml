@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: taskflow-backend
+  namespace: observability
+  labels:
+    release: monitoring
+    app.kubernetes.io/name: taskflow
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/part-of: cloud-native-devops-platform
+spec:
+  namespaceSelector:
+    matchNames:
+      - taskflow-gitops
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: taskflow
+      app.kubernetes.io/instance: taskflow-gitops
+      app.kubernetes.io/component: backend
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: 60s
+      scrapeTimeout: 10s
+      honorLabels: false

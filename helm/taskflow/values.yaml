@@ -143,6 +143,14 @@ networkPolicy:
     podSelector:
       k8s-app: kube-dns
 
+  # Optional ingress from an authorized Prometheus instance.
+  monitoring:
+    enabled: false
+    namespace: observability
+    podSelector:
+      app.kubernetes.io/name: prometheus
+      operator.prometheus.io/name: monitoring-kube-prometheus-prometheus
+
 tests:
   applicationConnectivity:
     enabled: true

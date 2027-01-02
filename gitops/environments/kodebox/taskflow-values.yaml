@@ -21,3 +21,9 @@ initialization:
 tests:
   applicationConnectivity:
     enabled: false
+
+# Permit application metrics scraping by the authorized
+# Prometheus instance in the observability namespace.
+networkPolicy:
+  monitoring:
+    enabled: true
