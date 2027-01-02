@@ -76,7 +76,7 @@ jobs:
         run: echo "PASS - Git history and current source secret scans completed"
 
   helm-validation:
-    name: Helm Chart Validation
+    name: Helm & GitOps Validation
     needs: secret-scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -98,6 +98,17 @@ jobs:
 
       - name: Validate Helm chart and automation
         run: ./scripts/ci/validate-helm.sh
+
+      - name: Install GitOps YAML validation dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-yaml
+          /usr/bin/python3 -c 'import yaml; print(yaml.__version__)'
+
+      - name: Validate GitOps configuration and automation
+        run: |
+          export PATH="/usr/bin:$PATH"
+          ./scripts/ci/validate-gitops.sh
 
   frontend:
     name: Frontend CI
