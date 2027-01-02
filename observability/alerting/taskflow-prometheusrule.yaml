@@ -1,0 +1,64 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: taskflow-application-alerts
+  namespace: observability
+  labels:
+    release: monitoring
+    app.kubernetes.io/name: taskflow
+    app.kubernetes.io/part-of: cloud-native-devops-platform
+spec:
+  groups:
+    - name: taskflow.application
+      interval: 60s
+      rules:
+        - alert: TaskFlowBackendDown
+          expr: |
+            min(up{namespace="taskflow-gitops",service="taskflow-gitops-backend"}) == 0
+            or
+            absent(up{namespace="taskflow-gitops",service="taskflow-gitops-backend"})
+          for: 2m
+          labels:
+            severity: critical
+            application: taskflow
+            environment: kodebox
+          annotations:
+            summary: "TaskFlow backend scrape target unavailable"
+            description: "A backend scrape target is down or all backend targets are missing. Check pod readiness, service endpoints, NetworkPolicies and ServiceMonitor configuration."
+
+        - alert: TaskFlowHighErrorRate
+          expr: |
+            (
+              sum(rate(taskflow_http_requests_total{namespace="taskflow-gitops",service="taskflow-gitops-backend",route=~"/api/.*",status_code=~"5.."}[5m]))
+              /
+              sum(rate(taskflow_http_requests_total{namespace="taskflow-gitops",service="taskflow-gitops-backend",route=~"/api/.*"}[5m]))
+            ) > 0.05
+            and
+            sum(rate(taskflow_http_requests_total{namespace="taskflow-gitops",service="taskflow-gitops-backend",route=~"/api/.*"}[5m])) >= 0.1
+          for: 5m
+          labels:
+            severity: warning
+            application: taskflow
+            environment: kodebox
+          annotations:
+            summary: "TaskFlow API server error ratio is elevated"
+            description: "The API HTTP 5xx error ratio has exceeded 5% for five minutes with sufficient request traffic. Check backend logs and database connectivity."
+
+        - alert: TaskFlowHighLatency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(taskflow_http_request_duration_seconds_bucket{namespace="taskflow-gitops",service="taskflow-gitops-backend",route=~"/api/.*"}[5m])
+              )
+            ) > 0.5
+            and
+            sum(rate(taskflow_http_requests_total{namespace="taskflow-gitops",service="taskflow-gitops-backend",route=~"/api/.*"}[5m])) >= 0.1
+          for: 5m
+          labels:
+            severity: warning
+            application: taskflow
+            environment: kodebox
+          annotations:
+            summary: "TaskFlow API P95 backend latency is elevated"
+            description: "Estimated API P95 backend latency has exceeded 500 milliseconds for five minutes with sufficient request traffic. Investigate backend resources and database query performance."
