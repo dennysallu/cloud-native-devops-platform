@@ -4,7 +4,7 @@
 # lifecycle transitions before application deployment.
 
 lifecycle:
-  stage: bootstrap
+  stage: migration
 
 backend:
   replicaCount: 1
